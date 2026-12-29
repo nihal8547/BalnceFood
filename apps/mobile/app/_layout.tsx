@@ -3,7 +3,7 @@ import { Stack, useRouter, useSegments, type Href } from "expo-router";
 import * as SplashScreen from "expo-splash-screen";
 import { StatusBar } from "expo-status-bar";
 import type { NotificationView } from "@daraj/shared";
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Pressable, View } from "react-native";
 import { SafeAreaProvider, SafeAreaView } from "react-native-safe-area-context";
 import { api } from "../src/api";
@@ -42,10 +42,17 @@ function Shell() {
     }, 1_200);
     return () => { clearTimeout(timer); };
   }, [main, demo]);
+  const [started, setStarted] = useState(Infinity);
   // A tapped message opens its page, also when the tap started the app.
   const tapped = useTapped();
   const inside = !!me && !["index", ""].includes(first) && !OPEN.includes(first);
-  useEffect(() => { if (tapped && inside) { tapped.done(); r.push(tapped.link as Href); } }, [tapped?.link, inside]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (inside) setStarted((x) => Math.min(x, Date.now())); }, [inside]);
+  useEffect(() => {
+    if (!tapped || !inside || started === Infinity) return;
+    // Right after a start the first page is still being drawn. A page opened on top of it at that moment stays empty for a while.
+    const i = setTimeout(() => { tapped.done(); r.push(tapped.link as Href); }, Math.max(0, started + 1_500 - Date.now()));
+    return () => clearTimeout(i);
+  }, [tapped?.link, inside, started]); // eslint-disable-line react-hooks/exhaustive-deps
   if (!ready) return <View style={{ flex: 1, backgroundColor: C.ink }} />;
   if (config?.maintenance && !demo) return <Screen><Empty icon="clock" title={t.offline}><Btn label={t.retry} onPress={loadConfig} style={{ minWidth: 200 }} /></Empty></Screen>;
   return (
