@@ -1,4 +1,4 @@
-import type { AdminComplaint, AuthTokens, OrderView, PayoutRow } from "@daraj/shared";
+import type { AdminComplaint, AppConfig, AuthTokens, OrderView, PayoutRow } from "@daraj/shared";
 import { eq } from "drizzle-orm";
 import type { FastifyInstance } from "fastify";
 import { createServer, type IncomingMessage, type Server } from "node:http";
@@ -63,6 +63,8 @@ beforeAll(async () => {
   const [s] = await db.insert(t.shops).values({ ownerId: u!.id, nameEn: "Qamh Bakery", nameAr: "مخبز قمح", kind: "bakery", areaId, lat: 25.2896, lng: 51.5019, phone: owner.phone, crNumber: "1010", licenceNumber: "2020", iban: "SA0380000000608010167519", status: "approved", licenceOkAt: new Date(), ibanOkAt: new Date() }).returning();
   shopId = s!.id;
   const passwordHash = await hashPassword("super-password-1");
+  // The other test files share this database, and their admins must not count here.
+  await db.update(t.admins).set({ active: false });
   await db.insert(t.admins).values([
     { email: "super@example.com", name: "Super", role: "super_admin", passwordHash },
     { email: "staff@example.com", name: "Staff", role: "admin", permissions: ["orders"], passwordHash },
@@ -98,6 +100,23 @@ describe("signing in", () => {
     expect((await call("POST", "/auth/refresh", { body: { refreshToken: refresh } })).status).toBe(401);
     expect((await call("POST", "/auth/refresh", { body: { refreshToken: next.body.refreshToken } })).status).toBe(200);
     expect((await call("POST", "/admin/auth/refresh", { body: { refreshToken: next.body.refreshToken } })).status).toBe(401);
+  });
+  it("takes a WhatsApp number from another country, as picked in the app, and only from countries that are allowed", async () => {
+    const cfg = (await call<AppConfig>("GET", "/config", { lang: "ar" })).body;
+    expect(cfg.phoneCountries[0]).toMatchObject({ code: "QA", dial: "974", name: "قطر", flag: "🇶🇦" });
+    expect(cfg.phoneCountries.find((c) => c.code === "IN")).toMatchObject({ dial: "91" });
+    const otp = (phone: string, country?: string) => call<{ phone: string; error: string }>("POST", "/auth/otp", { body: { phone, country } });
+    expect((await otp("98765 43210", "IN")).body.phone).toBe("+919876543210");
+    expect((await otp("0501234567", "SA")).body.phone).toBe("+966501234567");
+    expect((await otp("55990011", "QA")).body.phone).toBe("+97455990011");
+    expect((await otp("55990011", "IN")).body.error).toBe("phone_invalid");
+    const tokens = (await call<{ tokens: AuthTokens }>("POST", "/auth/verify", { body: { phone: "+919876543210", code: "123456" } })).body.tokens;
+    expect((await call("GET", "/me", { token: tokens.accessToken })).body.phone).toBe("+91 98765 43210");
+    await saveSetting("signin", { countries: ["QA"] });
+    expect((await otp("98765 43211", "IN")).body.error).toBe("phone_country");
+    expect((await otp("+91 98765 43211", "QA")).body.error).toBe("phone_country");
+    expect((await call<AppConfig>("GET", "/config")).body.phoneCountries).toHaveLength(1);
+    await saveSetting("signin", DEFAULTS.signin);
   });
   it("answers in Arabic when asked", async () => {
     expect((await call("GET", "/me", { lang: "ar" })).body.message).toBe("سجّل الدخول من جديد.");

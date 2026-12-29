@@ -2,7 +2,7 @@ import type { OfferTimes, Allergen, Category, FoodIcon, Lang, MyShop, OrderStatu
 import { and, asc, desc, eq, gte, inArray, lt, sql } from "drizzle-orm";
 import { db, t } from "../db";
 import { fail } from "../lib/errors";
-import { ibanOk, prettyPhone, toE164 } from "../lib/phone";
+import { ibanOk, phoneOf, prettyPhone } from "../lib/phone";
 import { buildSteps, commissionOf, stateOf, stepAt } from "../lib/pricing";
 import { getSetting } from "../lib/settings";
 import { addDays, atLocal, clock, clockLong, dateTime, dayKey, hhmmLabel, hourMinute, longDate, middayOf, weekday } from "../lib/time";
@@ -57,9 +57,9 @@ export async function shopProfile(s: ShopRow, lang: Lang): Promise<MyShop> {
   return {
     id: s.id, name: by(s, "name", lang), kind: s.kind, status: s.status, reviewNote: s.reviewNote, area: area ? `${by(area, "name", lang)}${lang === "ar" ? "،" : ","} ${by(area, "city", lang)}` : "", address: by(s, "address", lang),
     openTime: s.openTime, closeTime: s.closeTime, hoursLabel: lang === "ar" ? `من ${hhmmLabel(s.openTime, lang)} إلى ${hhmmLabel(s.closeTime, lang)}` : `${hhmmLabel(s.openTime, lang)} to ${hhmmLabel(s.closeTime, lang)}`,
-    isOpen: s.isOpen, ...rating, ibanMasked: `${s.iban.slice(0, 4)} •••• ${s.iban.slice(-4)}`, licenceOk: !!s.licenceOkAt, remindDaily: s.remindDaily, phone: prettyPhone(s.phone, market.dial),
+    isOpen: s.isOpen, ...rating, ibanMasked: `${s.iban.slice(0, 4)} •••• ${s.iban.slice(-4)}`, licenceOk: !!s.licenceOkAt, remindDaily: s.remindDaily, phone: prettyPhone(s.phone),
     timeline: { receivedLabel: l(s.createdAt)!, licenceLabel: l(s.licenceOkAt), visitLabel: l(s.visitDoneAt ?? s.visitAt), approvedLabel: l(s.approvedAt) },
-    staff: staff.map((x) => ({ id: x.id, name: x.name, phone: prettyPhone(x.phone, market.dial) })),
+    staff: staff.map((x) => ({ id: x.id, name: x.name, phone: prettyPhone(x.phone) })),
   };
 }
 
@@ -76,8 +76,8 @@ export async function updateShop(s: ShopRow, p: ShopPatch) {
   if (Object.keys(set).length) await db.update(t.shops).set(set).where(eq(t.shops.id, s.id));
   await offersChanged();
 }
-export async function addStaff(s: ShopRow, phoneIn: string, name: string) {
-  const phone = toE164(phoneIn, await getSetting("market"));
+export async function addStaff(s: ShopRow, phoneIn: string, name: string, country?: string) {
+  const phone = await phoneOf(phoneIn, country);
   const [owner] = await db.select({ id: t.shops.id }).from(t.shops).innerJoin(t.users, eq(t.users.id, t.shops.ownerId)).where(eq(t.users.phone, phone));
   const done = owner ? [] : await db.insert(t.shopStaff).values({ shopId: s.id, phone, name }).onConflictDoNothing().returning();
   if (!done.length) return fail(409, "staff_exists");

@@ -192,7 +192,7 @@ describe("what each admin may do", () => {
     ["shops", "GET", "shops"], ["shops", "GET", `shops/${id}`], ["shops", "PATCH", `shops/${id}`], ["offers", "GET", "offers"], ["offers", "PATCH", `offers/${id}`], ["orders", "GET", "orders"], ["orders", "POST", `orders/${id}/refund`],
     ["complaints", "GET", "complaints"], ["complaints", "POST", `complaints/${id}/resolve`], ["complaints", "POST", `shops/${id}/reopen-offers`], ["payouts", "GET", "payouts"], ["payouts", "GET", "payouts.csv"], ["payouts", "POST", "payouts/sent"], ["customers", "GET", "customers"], ["customers", "PATCH", `customers/${id}`],
     ...(["settings", "settings/otp", "settings/otp/log", "settings/push", "settings/push/stats", "areas", "admins", "audit"].map((p) => ["super", "GET", p]) as ["super", "GET", string][]),
-    ...(["general", "market", "pricing", "otp", "push"].map((p) => ["super", "PUT", `settings/${p}`]) as ["super", "PUT", string][]),
+    ...(["general", "market", "pricing", "otp", "push", "signin"].map((p) => ["super", "PUT", `settings/${p}`]) as ["super", "PUT", string][]),
     ["super", "POST", "settings/otp/test"], ["super", "POST", "settings/push/test"], ["super", "POST", "push/send"], ["super", "POST", "areas"], ["super", "PUT", `areas/${id}`], ["super", "DELETE", `areas/${id}`], ["super", "POST", "admins"], ["super", "PATCH", `admins/${id}`],
   ];
   it("lists every route there is", () => {

@@ -74,6 +74,8 @@ export const DEFAULTS = {
     messageEn: "{{otp}} is your {{app}} code. It expires in 5 minutes. Do not share it.",
     messageAr: "{{otp}} هو رمز الدخول إلى {{app}}. ينتهي خلال 5 دقائق. لا تشاركه مع أحد.",
   } as OtpConfig,
+  /** Where people may sign in from: the Gulf, and the countries most people living there keep their WhatsApp number from. */
+  signin: { countries: "QA SA AE KW BH OM IN PK BD NP LK PH EG JO LB SY PS IQ YE SD TN MA DZ LY IR TR GB IE US CA FR DE IT ES NL AU ID MY SG TH VN CN KR JP KE ET UG NG GH SO ZA AF RU UA".split(" ") },
   push: { enabled: true, fcmProject: "", fcmEmail: "", fcmSealed: null, apnsKeyId: "", apnsTeamId: "", apnsBundleId: "com.balncefood.daraj", apnsSandbox: false, apnsSealed: null } as PushConfig,
 };
 type Settings = typeof DEFAULTS;

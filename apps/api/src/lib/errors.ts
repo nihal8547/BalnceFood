@@ -12,6 +12,7 @@ const MESSAGES = {
   maintenance: ["The app is being updated. Please come back soon.", "التطبيق قيد التحديث. عد إلينا قريبًا."],
   server: ["Something went wrong on our side. Try again.", "حدث خطأ من جهتنا. حاول مجددًا."],
   phone_invalid: ["Check the phone number.", "تأكد من رقم الجوال."],
+  phone_country: ["Numbers from this country cannot sign in yet.", "لا يمكن الدخول بأرقام هذه الدولة حاليًا."],
   otp_send_failed: ["We could not send the WhatsApp code. Try again.", "تعذّر إرسال رمز واتساب. حاول مجددًا."],
   otp_not_set_up: ["Sign-in codes are not set up yet.", "لم يتم إعداد رموز الدخول بعد."],
   otp_wrong: ["That code is not right.", "الرمز غير صحيح."],

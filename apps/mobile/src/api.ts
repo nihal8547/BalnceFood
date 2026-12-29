@@ -21,7 +21,7 @@ export const api = {
   setDemo: (as: "customer" | "shop" | null) => { demo = !!as; if (as) demoStart(as); },
   isDemo: () => demo,
   onSignedOut: (f: () => void) => { onSignedOut = f; },
-  signedIn: () => !!tokens,
+  signedIn: () => !!tokens && !!base,
   async load() {
     const [access, refresh] = await Promise.all([store.get("access"), store.get("refresh")]);
     tokens = refresh ? { access: access ?? "", refresh } : null;
@@ -32,7 +32,7 @@ export const api = {
   },
   async signOut() {
     const refreshToken = tokens?.refresh;
-    if (refreshToken && !demo) await send("POST", "/auth/logout", { refreshToken }).catch(() => null);
+    if (refreshToken && !demo && base) await send("POST", "/auth/logout", { refreshToken }).catch(() => null);
     await api.setTokens(null);
   },
   get: <T>(path: string) => call<T>("GET", path),
@@ -41,7 +41,7 @@ export const api = {
   patch: <T>(path: string, body: object) => call<T>("PATCH", path, body),
   del: <T>(path: string) => call<T>("DELETE", path),
   async upload(kind: "shop" | "complaint", photo: { uri: string; mimeType?: string | null; file?: Blob }) {
-    if (demo) return { id: "00000000-0000-4000-8000-000000000000" };
+    if (demo || !base) return { id: "00000000-0000-4000-8000-000000000000" };
     const f = new FormData();
     if (photo.file) f.append("file", photo.file, "photo.jpg");
     else f.append("file", { uri: photo.uri, name: "photo.jpg", type: photo.mimeType ?? "image/jpeg" } as unknown as Blob);
@@ -90,7 +90,7 @@ function renew(): Promise<boolean> {
 }
 
 async function call<T>(method: Method, path: string, body?: object): Promise<T> {
-  if (demo) return demoRequest<T>(method, path, body as Record<string, unknown> | undefined, lang);
+  if (demo || !base) return demoRequest<T>(method, path, body as Record<string, unknown> | undefined, lang);
   let res = await send(method, path, body);
   if (res.status === 401 && tokens && !path.startsWith("/auth/") && (await renew())) res = await send(method, path, body);
   // When the server is busy, reading again after a moment is safe. Sending again is not.

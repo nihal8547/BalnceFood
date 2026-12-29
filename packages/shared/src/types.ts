@@ -4,12 +4,15 @@ import type { Allergen, Category, ComplaintReason, FoodIcon, Market, PayMethod, 
 export type Lang = "en" | "ar";
 export type ApiError = { error: string; message: string; retryAfter?: number; details?: unknown };
 
+export type PhoneCountry = { code: string; name: string; dial: string; flag: string; example: string };
 export type AppConfig = {
   appName: string;
   maintenance: boolean;
   supportPhone: string;
   supportWhatsapp: string;
   market: Market;
+  /** Where a phone number may be from. The first one is picked at the start. */
+  phoneCountries: PhoneCountry[];
   terms: string;
   privacy: string;
   mapTiles: string;

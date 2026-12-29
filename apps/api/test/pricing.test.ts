@@ -40,10 +40,13 @@ describe("times, phones and keys", () => {
     expect(dayKey(new Date("2026-12-29T21:30:00Z"), "Asia/Riyadh")).toBe("2026-12-30");
   });
   it("reads phone numbers the way people type them", () => {
-    for (const s of ["0501234567", "50 123 4567", "+966 50 123 4567", "00966501234567", "966501234567", "٠٥٠١٢٣٤٥٦٧"]) expect(toE164(s, MARKETS.SA!)).toBe("+966501234567");
-    expect(toE164("5512 3456", MARKETS.QA!)).toBe("+97455123456");
-    expect(() => toE164("12345", MARKETS.SA!)).toThrow();
-    expect(() => toE164("+91 98765 43210", MARKETS.SA!)).toThrow();
+    for (const s of ["0501234567", "50 123 4567", "+966 50 123 4567", "00966501234567", "966501234567", "٠٥٠١٢٣٤٥٦٧"]) expect(toE164(s, "SA")).toBe("+966501234567");
+    expect(toE164("5512 3456", "QA")).toBe("+97455123456");
+    expect(() => toE164("12345", "SA")).toThrow();
+    expect(toE164("+91 98765 43210", "QA", ["QA", "IN"])).toBe("+919876543210");
+    expect(toE164("98765 43210", "IN", ["QA", "IN"])).toBe("+919876543210");
+    expect(toE164("00919876543210", "QA", ["QA", "IN"])).toBe("+919876543210");
+    expect(() => toE164("+91 98765 43210", "QA", ["QA"])).toThrow();
   });
   it("checks IBANs", () => {
     expect(ibanOk("SA03 8000 0000 6080 1016 7519")).toBe(true);

@@ -6,7 +6,7 @@ import { config, isProd } from "../config";
 import { db, t } from "../db";
 import { digits, hashToken, hmac, newToken, same } from "../lib/crypto";
 import { fail } from "../lib/errors";
-import { toE164 } from "../lib/phone";
+import { phoneOf } from "../lib/phone";
 import { sendOtpQueued } from "../lib/queue";
 import { placeOf } from "../lib/guard";
 import { limitOrThrow } from "../lib/rateLimit";
@@ -26,8 +26,8 @@ export async function otpTestMode() {
   return (!isProd || config.DEMO_MODE) && (cfg.testMode || !cfg.enabled);
 }
 
-export async function requestOtp(input: string, ip: string, lang: Lang) {
-  const phone = toE164(input, await getSetting("market"));
+export async function requestOtp(input: string, ip: string, lang: Lang, country?: string) {
+  const phone = await phoneOf(input, country);
   await limitOrThrow(`otp:ip:${placeOf(ip)}`, { limit: 20, windowSec: 3600 });
   const wait = await redis.ttl(`otp:wait:${phone}`);
   if (wait > 0) return fail(429, "too_many", { retryAfter: wait });
@@ -54,7 +54,7 @@ export async function requestOtp(input: string, ip: string, lang: Lang) {
 }
 
 export async function verifyOtp(input: string, code: string, ip: string, lang: Lang) {
-  const phone = toE164(input, await getSetting("market"));
+  const phone = await phoneOf(input);
   await limitOrThrow(`otpv:ip:${placeOf(ip)}`, { limit: 60, windowSec: 3600 });
   // Count the try before checking, so parallel guesses cannot slip past the limit.
   const res = await redis.multi().incr(`otp:tries:${phone}`).expire(`otp:tries:${phone}`, OTP_TTL).get(`otp:code:${phone}`).exec();

@@ -3,6 +3,7 @@ import { useLocalSearchParams } from "expo-router";
 import { useState } from "react";
 import { View } from "react-native";
 import { api } from "../../../src/api";
+import { PhoneField, phoneReady, type Phone } from "../../../src/PhoneField";
 import { useApp } from "../../../src/app-state";
 import { TimeField } from "../../../src/TimeField";
 import { Btn, C, Card, Col, Field, Guard, Header, IconBtn, ltr, Row, Screen, Sheet, T, useBack, useData } from "../../../src/ui";
@@ -19,17 +20,17 @@ function OneField({ label, note, start, ltrText, min, k, save }: { label: string
   return <><Field ltrText={ltrText} label={label} value={v} onChangeText={setV} maxLength={k === "iban" ? 42 : 160} autoCapitalize={k === "iban" ? "characters" : "sentences"} />{note ? <T s={14} c={C.muted}>{note}</T> : null}<Btn label={t.save} disabled={v.trim().length < min} onPress={() => save({ [k]: v.trim() })} /></>;
 }
 function Staff({ s, set }: { s: MyShop; set: (s: MyShop) => void }) {
-  const { t, market } = useApp();
+  const { t, config } = useApp();
   const [name, setName] = useState("");
-  const [phone, setPhone] = useState("");
+  const [phone, setPhone] = useState<Phone>({ phone: "", country: "" });
   const [gone, setGone] = useState<MyShop["staff"][number] | null>(null);
   return (
     <>
       <T c={C.muted}>{t.staffText}</T>
       {s.staff.map((p) => <Card key={p.id}><Row><Col flex><T s={16} w={600}>{p.name ?? "—"}</T><T s={14} c={C.muted}>{ltr(p.phone)}</T></Col><IconBtn name="x" bg={C.bg} color={C.red} label={`${t.remove} ${p.name ?? ""}`} onPress={() => setGone(p)} /></Row></Card>)}
       <Card><T s={17} w={700}>{t.addStaff}</T><Field label={t.name} value={name} onChangeText={setName} maxLength={60} />
-        <Col gap={6}><T s={14} w={600}>{t.mobile}</T><View style={{ flexDirection: "row", gap: 8 }}><View style={{ height: 52, borderRadius: 14, paddingHorizontal: 14, justifyContent: "center", backgroundColor: C.lilac }}><T s={16} w={600}>{ltr(`+${market.dial}`)}</T></View><Field ltrText style={{ flex: 1 }} accessibilityLabel={t.mobile} placeholder={ltr(market.phoneExample)} value={phone} onChangeText={setPhone} keyboardType="phone-pad" maxLength={16} /></View></Col>
-        <Btn label={t.addStaff} disabled={!name.trim() || phone.replace(/\D/g, "").length < 6} onPress={async () => { set(await api.post<MyShop>("/my-shop/staff", { name: name.trim(), phone: `+${market.dial}${phone.replace(/\D/g, "")}` })); setName(""); setPhone(""); }} /></Card>
+        <PhoneField label={t.waNumber} value={phone} onChange={setPhone} />
+        <Btn label={t.addStaff} disabled={!name.trim() || !phoneReady(phone)} onPress={async () => { set(await api.post<MyShop>("/my-shop/staff", { name: name.trim(), ...phone, country: phone.country || config!.phoneCountries[0]!.code })); setName(""); setPhone({ ...phone, phone: "" }); }} /></Card>
       <Sheet open={!!gone} onClose={() => setGone(null)} title={`${t.remove}: ${gone?.name ?? ""}`}><Btn kind="danger" label={t.remove} onPress={async () => { set(await api.del<MyShop>(`/my-shop/staff/${gone!.id}`)); setGone(null); }} /><Btn kind="outline" label={t.cancel} onPress={() => setGone(null)} /></Sheet>
     </>
   );

@@ -8,7 +8,7 @@ import { Btn, C, Card, Col, forgetAll, Header, ltr, mmss, Row, Screen, T, useCou
 import { startPage } from "../src/where";
 
 export default function Otp() {
-  const { t, signIn, fail } = useApp();
+  const { t, signIn, startDemo, fail, rtl } = useApp();
   const p = useLocalSearchParams<{ phone: string; wait: string; hint: string; shop: string }>();
   const [code, setCode] = useState("");
   const [sent, setSent] = useState({ at: Date.now(), wait: Number(p.wait) || 0, hint: p.hint });
@@ -21,6 +21,12 @@ export default function Otp() {
     busy.current = true;
     try {
       const res = await api.post<{ tokens: AuthTokens }>("/auth/verify", { phone: p.phone, code: c });
+      if (!api.base()) {
+        // This build has no server, so signing in opens the preview.
+        await startDemo(p.shop ? "shop" : "customer");
+        if (r.canDismiss()) r.dismissAll();
+        return r.replace((p.shop ? "/shop" : "/home") as Href);
+      }
       forgetAll();
       const me = await signIn(res.tokens);
       if (r.canDismiss()) r.dismissAll();
@@ -36,7 +42,7 @@ export default function Otp() {
   return (
     <Screen gap={20}>
       <Header />
-      <Col gap={6}><T s={28} w={800} heading>{t.enterCode}</T><T s={16} c={C.muted}>{t.sentTo(ltr(p.phone))}</T></Col>
+      <Col gap={6}><T s={28} w={800} heading>{t.enterCode}</T><T s={16} c={C.muted}>{t.sentTo(ltr(p.phone))}</T><Pressable accessibilityRole="button" hitSlop={12} onPress={() => (r.canGoBack() ? r.back() : r.replace({ pathname: "/login", params: { shop: p.shop } }))} style={{ alignSelf: rtl ? "flex-end" : "flex-start" }}><T w={600} c={C.plum}>{t.changeNumber}</T></Pressable></Col>
       <Pressable accessible={false} onPress={() => input.current?.focus()}>
         <View style={{ flexDirection: "row", gap: 8 }}>
           {[0, 1, 2, 3, 4, 5].map((i) => <View key={i} style={{ flex: 1, height: 62, borderRadius: 14, backgroundColor: "#FFFFFF", borderWidth: i === code.length ? 2 : 1.5, borderColor: i === code.length ? C.plum : C.border, justifyContent: "center" }}><T s={24} w={700} center>{code[i] ?? ""}</T></View>)}

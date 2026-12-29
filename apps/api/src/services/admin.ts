@@ -4,7 +4,7 @@ import { db, t, type Tx } from "../db";
 import { digits, open, seal } from "../lib/crypto";
 import { fail } from "../lib/errors";
 import { sendOtp } from "../lib/otpProvider";
-import { prettyPhone, toE164 } from "../lib/phone";
+import { phoneOf, prettyPhone } from "../lib/phone";
 import { priceAt, stateOf } from "../lib/pricing";
 import { dropCache } from "../lib/redis";
 import { getSetting, saveSetting, type OtpConfig } from "../lib/settings";
@@ -74,7 +74,7 @@ export async function shopDetail(id: string, lang: Lang): Promise<AdminShopDetai
   ]);
   const visit = s.visitDoneAt ?? s.visitAt;
   return {
-    ...(await shopRow(r, lang, market.timezone)), nameEn: s.nameEn, nameAr: s.nameAr, kind: s.kind, address: by(s, "address", lang), phone: prettyPhone(s.phone, market.dial), ownerName: owner!.name, ownerPhone: prettyPhone(owner!.phone, market.dial),
+    ...(await shopRow(r, lang, market.timezone)), nameEn: s.nameEn, nameAr: s.nameAr, kind: s.kind, address: by(s, "address", lang), phone: prettyPhone(s.phone), ownerName: owner!.name, ownerPhone: prettyPhone(owner!.phone),
     crNumber: s.crNumber, licenceNumber: s.licenceNumber, iban: s.iban, ibanOk: !!s.ibanOkAt, visitLabel: visit ? dateTime(visit, market.timezone, lang) : null, visitDone: !!s.visitDoneAt, reviewNote: s.reviewNote,
     photoId: s.photoId, lat: s.lat, lng: s.lng, commissionPct: s.commissionPct, sales: sales!,
   };
@@ -131,7 +131,7 @@ export async function orders(lang: Lang, q: string, status: OrderStatus | undefi
   const rows = await db.select({ o: t.orders, offer: t.offers, s: t.shops, u: t.users }).from(t.orders).innerJoin(t.offers, eq(t.offers.id, t.orders.offerId)).innerJoin(t.shops, eq(t.shops.id, t.orders.shopId)).innerJoin(t.users, eq(t.users.id, t.orders.userId))
     .where(and(status ? eq(t.orders.status, status) : inArray(t.orders.status, ["paid", "picked_up", "refunded", "no_show"]), q ? or(eq(t.orders.code, q), ilike(t.users.name, like(q)), ilike(t.users.phone, like(q.replace(/\s/g, ""))), ilike(t.shops.nameEn, like(q)), ilike(t.shops.nameAr, like(q))) : undefined))
     .orderBy(desc(t.orders.createdAt)).limit(51).offset(page * 50);
-  return { more: rows.length > 50, rows: rows.slice(0, 50).map(({ o, offer, s, u }) => ({ id: o.id, code: o.code, customer: u.name ?? "—", phone: prettyPhone(u.phone, market.dial), shop: by(s, "name", lang), title: by(offer, "title", lang), qty: o.qty, total: o.total, status: o.status, dateLabel: dateTime(o.paidAt ?? o.createdAt, market.timezone, lang) })) };
+  return { more: rows.length > 50, rows: rows.slice(0, 50).map(({ o, offer, s, u }) => ({ id: o.id, code: o.code, customer: u.name ?? "—", phone: prettyPhone(u.phone), shop: by(s, "name", lang), title: by(offer, "title", lang), qty: o.qty, total: o.total, status: o.status, dateLabel: dateTime(o.paidAt ?? o.createdAt, market.timezone, lang) })) };
 }
 export async function refundOrder(a: AdminRow, id: string, note: string) {
   await db.transaction(async (tx) => {
@@ -153,7 +153,7 @@ export async function complaints(lang: Lang, scope: "open" | "closed"): Promise<
     const h = Math.floor(min / 60);
     const ageLabel = lang === "ar" ? (min < 60 ? `${min} دقيقة` : h < 48 ? `${h} ساعة` : `${Math.floor(h / 24)} يوم`) : min < 60 ? `${min} min` : h < 48 ? `${h} hour${h === 1 ? "" : "s"}` : `${Math.floor(h / 24)} days`;
     return {
-      id: x.id, reason: x.reason, status: x.status, ageMinutes: min, ageLabel, customer: u.name ?? "—", customerPhone: prettyPhone(u.phone, c.market.dial), shop: by(s, "name", lang), shopId: s.id, shopPhone: prettyPhone(s.phone, c.market.dial),
+      id: x.id, reason: x.reason, status: x.status, ageMinutes: min, ageLabel, customer: u.name ?? "—", customerPhone: prettyPhone(u.phone), shop: by(s, "name", lang), shopId: s.id, shopPhone: prettyPhone(s.phone),
       shopPaused: paused.has(s.id) || s.status === "paused", orderCode: o.code ?? "—", total: o.total, text: x.text, photoId: x.photoId, madeLabel: clockLong(offer.madeAt, tz, lang), pickedLabel: o.pickedUpAt ? clockLong(o.pickedUpAt, tz, lang) : null,
       foodSafety: x.reason === "bad_food", resolution: x.resolution, resolvedLabel: x.resolvedAt ? dateTime(x.resolvedAt, tz, lang) : null,
     };
@@ -235,7 +235,7 @@ export async function customers(lang: Lang, q: string, page: number): Promise<{ 
   const paid = inArray(t.orders.status, EARNING);
   const rows = await db.select({ u: t.users, orders: sql<number>`(count(${t.orders.id}) filter (where ${paid}))::int`, spent: sql<number>`(coalesce(sum(${t.orders.total}) filter (where ${paid}), 0))::int`, shop: sql<boolean>`exists(select 1 from ${t.shops} where ${t.shops.ownerId} = ${t.users.id})` }).from(t.users).leftJoin(t.orders, eq(t.orders.userId, t.users.id))
     .where(q ? or(ilike(t.users.name, like(q)), ilike(t.users.phone, like(q.replace(/\s/g, "")))) : undefined).groupBy(t.users.id).orderBy(desc(t.users.createdAt)).limit(51).offset(page * 50);
-  return { more: rows.length > 50, rows: rows.slice(0, 50).map(({ u, orders, spent, shop }) => ({ id: u.id, name: u.name, phone: prettyPhone(u.phone, market.dial), orders, spent, blocked: u.blocked, joinedLabel: shortDate(u.createdAt, market.timezone, lang), isShop: shop })) };
+  return { more: rows.length > 50, rows: rows.slice(0, 50).map(({ u, orders, spent, shop }) => ({ id: u.id, name: u.name, phone: prettyPhone(u.phone), orders, spent, blocked: u.blocked, joinedLabel: shortDate(u.createdAt, market.timezone, lang), isShop: shop })) };
 }
 export async function blockCustomer(a: AdminRow, id: string, blocked: boolean) {
   const [u] = await db.update(t.users).set({ blocked }).where(eq(t.users.id, id)).returning();
@@ -256,7 +256,7 @@ export async function saveOtp(a: AdminRow, p: Omit<OtpConfig, "apiKeySealed" | "
   await audit(a, "settings.whatsapp", "WhatsApp OTP", apiKey ? "API key changed" : "");
 }
 export async function testOtp(a: AdminRow, phoneIn: string, lang: Lang) {
-  const phone = toE164(phoneIn, await getSetting("market"));
+  const phone = await phoneOf(phoneIn);
   const r = await sendOtp(phone, digits(6), lang);
   await audit(a, "settings.whatsapp_test", phone, r.ok ? "sent" : r.detail.slice(0, 200));
   return r;

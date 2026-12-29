@@ -12,7 +12,7 @@ type Demo = "customer" | "shop" | null;
 type State = {
   ready: boolean; lang: Lang; langChosen: boolean; t: Dict; rtl: boolean; config: AppConfig | null; market: Market; appName: string; me: Me | null; demo: Demo;
   setLang(l: Lang): Promise<void>; loadConfig(): Promise<AppConfig | null>; loadMe(): Promise<Me | null>; setMe(m: Me): void; signIn(t: AuthTokens): Promise<Me | null>; signOut(): Promise<void>;
-  startDemo(as: "customer" | "shop"): Promise<void>; setServer(url: string): Promise<boolean>;
+  startDemo(as: "customer" | "shop"): Promise<void>;
   money(n: number): string; plainMoney(n: number): string; duration(sec: number): string; toast(msg: string): void; toastMsg: string | null; fail(e: unknown): void;
 };
 const Ctx = createContext<State | null>(null);
@@ -51,11 +51,12 @@ export function AppProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     api.onSignedOut(() => { forgetPhone(); setMe(null); });
     (async () => {
-      const [saved, server] = await Promise.all([store.get("lang"), store.get("server"), api.load()]);
+      const [saved] = await Promise.all([store.get("lang"), api.load()]);
       useLang(saved === "ar" || saved === "en" ? saved : getLocales()[0]?.languageCode === "ar" ? "ar" : "en");
       setChosen(!!saved);
-      api.setBase(server || BUILT_IN);
-      if (api.base()) await Promise.all([loadConfig(), loadMe()]);
+      // The address is set when the app is built (README, "Build the app"). People never see or type it.
+      api.setBase(BUILT_IN);
+      await Promise.all([loadConfig(), loadMe()]);
       setReady(true);
     })();
   }, [loadConfig, loadMe]);
@@ -93,16 +94,6 @@ export function AppProvider({ children }: { children: ReactNode }) {
         const [c, m] = await Promise.all([api.get<AppConfig>("/config"), api.get<Me>("/me")]);
         setConfig(c);
         setMe(m);
-      },
-      async setServer(url) {
-        const old = api.base();
-        api.setBase(url);
-        const c = await loadConfig();
-        if (!c) { api.setBase(old); return false; }
-        await store.set("server", api.base());
-        await api.setTokens(null);
-        setMe(null);
-        return true;
       },
       plainMoney: num,
       money: (n) => (lang === "ar" ? `${num(n)} ${market.symbolAr}` : `${n < 0 ? "−" : ""}${market.symbolEn} ${num(Math.abs(n))}`),

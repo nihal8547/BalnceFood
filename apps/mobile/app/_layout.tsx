@@ -13,7 +13,7 @@ import { Btn, C, Empty, forgetAll, Row, Screen, T, Toast } from "../src/ui";
 
 void SplashScreen.preventAutoHideAsync();
 
-const OPEN = ["", "index", "language", "welcome", "how", "login", "otp", "server", "terms"];
+const OPEN = ["", "index", "language", "welcome", "how", "login", "otp", "terms"];
 function Shell() {
   const { ready, config, t, me, demo, signOut, loadConfig, rtl, langChosen } = useApp();
   const seg = useSegments();

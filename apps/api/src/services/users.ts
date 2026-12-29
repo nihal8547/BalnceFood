@@ -22,7 +22,7 @@ export async function me(user: UserRow, lang: Lang): Promise<Me> {
     db.select({ n: count() }).from(t.savedShops).where(eq(t.savedShops.userId, user.id)),
   ]);
   return {
-    id: user.id, name: user.name, phone: prettyPhone(user.phone, market.dial), lang: user.lang, radiusM: user.radiusM,
+    id: user.id, name: user.name, phone: prettyPhone(user.phone), lang: user.lang, radiusM: user.radiusM,
     area: area && { id: area.id, name: by(area, "name", lang), city: by(area, "city", lang) }, ...s, savedShopCount: saved!.n,
     alerts: { priceReached: user.alertPrice, savedShops: user.alertSaved, pickupEnding: user.alertPickup, nearby: user.alertNearby, promos: user.alertPromos, quietNight: user.quietNight },
     shop: shop && { id: shop.shop.id, name: by(shop.shop, "name", lang), status: shop.shop.status, isOwner: shop.isOwner },

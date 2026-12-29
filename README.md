@@ -48,6 +48,8 @@ Admin panel, **WhatsApp OTP** (super admin only). Nothing about the platform is 
 
 Save, then **Send a test code**. When it arrives, tick **Send codes through this platform** and untick **Test mode**.
 
+People sign in with a WhatsApp number from any country on the list in **Settings**, "Countries people can sign in from". Qatar is always first.
+
 ## Push notifications
 
 The server sends them itself, straight to Google (Android) and Apple (iPhone). Every notice is first saved in the database together with the change that caused it, then delivered by the worker, with new tries if Google or Apple does not answer. What is sent: price alerts, last box, saved and nearby shops, pickup ending, new order (shop), refunds, shop approval, daily reminder, and news from the super admin. Each person chooses in the app, with quiet nights.
@@ -125,7 +127,7 @@ More traffic: run more `api` containers behind nginx, keep one `worker`, and mov
 
 ## Build the app
 
-Set the server first: `EXPO_PUBLIC_API_URL=https://api.example.com`. Without it the app opens with sample data, and a server address can be typed in from the welcome page.
+Set the server first: `EXPO_PUBLIC_API_URL=https://api.example.com`. The app connects to this address by itself; people never see or type it. The admin panel gets the same API through `API_URL`. WhatsApp, push and all other keys are entered in the admin panel. A build without an address is a preview: any number and the code 123456 open it with sample data.
 
 **Android**
 

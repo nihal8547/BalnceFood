@@ -10,7 +10,7 @@ import * as files from "../services/files";
 import * as push from "../services/push";
 import { isQuiet } from "../services/clock";
 import { limitOrThrow } from "../lib/rateLimit";
-import { toE164 } from "../lib/phone";
+import { allPhoneCountries, isPhoneCountry, phoneCountryCodes, phoneOf } from "../lib/phone";
 import { hourMinute } from "../lib/time";
 import { testPayments } from "../services/payments";
 import { adminOf, idOf, line, parse } from "./helpers";
@@ -102,7 +102,7 @@ export async function adminRoutes(app: FastifyInstance) {
   /* super admin only */
   app.get("/settings", async (req) => {
     await adminOf(req, "super");
-    return { general: await getSetting("general"), market: await getSetting("market"), pricing: await getSetting("pricing"), presets: MARKETS };
+    return { general: await getSetting("general"), market: await getSetting("market"), pricing: await getSetting("pricing"), presets: MARKETS, signin: { countries: await phoneCountryCodes() }, allCountries: allPhoneCountries(req.lang) };
   });
   for (const [key, schema] of [["general", generalSchema], ["market", marketSchema], ["pricing", pricingSchema]] as const)
     app.put(`/settings/${key}`, async (req) => {
@@ -126,6 +126,13 @@ export async function adminRoutes(app: FastifyInstance) {
   });
   app.post("/settings/otp/test", async (req) => admin.testOtp(await adminOf(req, "super"), parse(z.object({ phone: z.string().min(6).max(24) }), req.body).phone, req.lang));
   app.get("/settings/otp/log", async (req) => (await adminOf(req, "super"), admin.otpLog(req.lang)));
+  app.put("/settings/signin", async (req) => {
+    const a = await adminOf(req, "super");
+    const b = parse(z.object({ countries: z.array(z.string().refine(isPhoneCountry)).min(1).max(300) }), req.body);
+    await saveSetting("signin", { countries: [...new Set(b.countries)] });
+    await admin.audit(a, "settings.signin", "", `${b.countries.length} countries`);
+    return { ok: true };
+  });
   app.get("/settings/push", async (req) => (await adminOf(req, "super"), push.pushSettings()));
   app.put("/settings/push", async (req) => {
     const a = await adminOf(req, "super");
@@ -139,7 +146,7 @@ export async function adminRoutes(app: FastifyInstance) {
   app.post("/settings/push/test", async (req) => {
     const a = await adminOf(req, "super");
     await limitOrThrow(`pushtest:${a.id}`, { limit: 30, windowSec: 3600 });
-    const phone = toE164(parse(z.object({ phone: z.string().min(6).max(24) }), req.body).phone, await getSetting("market"));
+    const phone = await phoneOf(parse(z.object({ phone: z.string().min(6).max(24) }), req.body).phone);
     const g = await getSetting("general");
     const r = await push.testPush(phone, req.lang === "ar" ? { title: g.appNameAr, body: "وصلت رسالة التجربة. الإشعارات تعمل." } : { title: g.appNameEn, body: "The test arrived. Notifications work." });
     await admin.audit(a, "push.test", phone, r.map((x) => `${x.platform}: ${x.ok ? "sent" : x.detail}`).join(", ").slice(0, 300));

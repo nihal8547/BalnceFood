@@ -1,5 +1,5 @@
 "use client";
-import { PERMISSIONS, type AdminRole, type AdminUserRow, type AuditRow, type GeneralSettings, type Market, type OtpLogRow, type OtpSettings, type PayMethod, type Permission, type PricingSettings, type PushSettings, type PushStats, type PushTestResult } from "@daraj/shared";
+import { PERMISSIONS, type AdminRole, type AdminUserRow, type AuditRow, type GeneralSettings, type Market, type OtpLogRow, type OtpSettings, type PayMethod, type PhoneCountry, type Permission, type PricingSettings, type PushSettings, type PushStats, type PushTestResult } from "@daraj/shared";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { Btn, call, Check, Dialog, F, In, Load, Ltr, Pager, Tag, useApp, useAsk, useData, type Who } from "./state";
@@ -59,18 +59,19 @@ export function Whatsapp() {
 }
 
 const METHODS: Record<PayMethod, string> = { apple_pay: "Apple Pay", mada: "mada", naps: "QPay, Himyan", benefit: "Benefit", upi: "UPI", card: "Visa, Mastercard" };
-type All = { general: GeneralSettings; market: Market; pricing: PricingSettings; presets: Record<string, Market> };
+type All = { general: GeneralSettings; market: Market; pricing: PricingSettings; presets: Record<string, Market>; signin: { countries: string[] }; allCountries: PhoneCountry[] };
 export function Settings() {
   const { t, run, lang, me, setMe } = useApp();
   const q = useData<All>("settings");
   const [f, setF] = useState<All | null>(null);
+  const [find, setFind] = useState("");
   useEffect(() => { if (q.data) setF(q.data); }, [q.data]);
   if (!f) return <Load q={q}>{() => null}</Load>;
   const { general: g, market: m, pricing: p } = f;
   const G = (x: Partial<GeneralSettings>) => setF({ ...f, general: { ...g, ...x } });
   const M = (x: Partial<Market>) => setF({ ...f, market: { ...m, ...x } });
   const P = (x: Partial<PricingSettings>) => setF({ ...f, pricing: { ...p, ...x } });
-  const save = (k: "general" | "market" | "pricing") => run(async () => { await call("PUT", `settings/${k}`, f[k]); await q.reload(); setMe(await call<Who>("GET", "me")); }, t.saved);
+  const save = (k: "general" | "market" | "pricing" | "signin") => run(async () => { await call("PUT", `settings/${k}`, f[k]); await q.reload(); setMe(await call<Who>("GET", "me")); }, t.saved);
   const long = (k: "termsEn" | "termsAr" | "privacyEn" | "privacyAr", label: string) => <F label={label}><textarea className="in" rows={6} dir={k.endsWith("Ar") ? "rtl" : "ltr"} value={g[k]} onChange={(e) => G({ [k]: e.target.value })} /></F>;
   const num = (k: keyof PricingSettings, label: string, scale = 1) => <F label={label}><In ltr type="number" min={0} step={scale > 1 ? "0.5" : "1"} v={p[k] / scale} set={(v) => P({ [k]: Math.round(Number(v) * scale) })} /></F>;
   const str = (k: "country" | "countryEn" | "countryAr" | "currency" | "symbolEn" | "symbolAr" | "dial" | "phoneExample" | "timezone", label: string) => <F label={label}><In v={m[k]} set={(v) => M({ [k]: v })} /></F>;
@@ -81,6 +82,10 @@ export function Settings() {
     <section className="card"><h2>{t.market}</h2><p className="muted">{t.marketWarn}</p><div className="row"><span className="bold">{t.preset}</span>{Object.values(f.presets).map((x) => <button key={x.country} className={`chip ${m.country === x.country ? "on" : ""}`} onClick={() => setF({ ...f, market: x })}>{lang === "ar" ? x.countryAr : x.countryEn}</button>)}</div>
       <div className="grid">{str("country", t.country)}{str("countryEn", t.cEn)}{str("countryAr", t.cAr)}{str("currency", t.cur)}{str("symbolEn", t.sEn)}{str("symbolAr", t.sAr)}{str("dial", t.dial)}<F label={t.pd}><In ltr type="number" v={m.phoneDigits} set={(v) => M({ phoneDigits: Number(v) })} /></F>{str("phoneExample", t.pe)}{str("timezone", t.tz)}</div>
       <h3>{t.pay}</h3><div className="row">{(Object.keys(METHODS) as PayMethod[]).map((k) => <Check key={k} on={m.payMethods.includes(k)} set={(on) => M({ payMethods: on ? [...m.payMethods, k] : m.payMethods.filter((x) => x !== k) })}>{METHODS[k]}</Check>)}</div><div><Btn onClick={() => save("market")}>{t.save}</Btn></div></section>
+    <section className="card"><div className="row between"><h2>{t.signin}</h2><span className="muted">{t.signinN(f.signin.countries.length)}</span></div><p className="muted">{t.signinText}</p>
+      <F label={t.search}><In v={find} set={setFind} maxLength={40} /></F>
+      <div className="countries">{f.allCountries.filter((c) => !find.trim() || c.name.toLowerCase().includes(find.trim().toLowerCase()) || c.dial.startsWith(find.trim().replace(/^\+/, ""))).map((c) => <Check key={c.code} on={c.code === m.country || f.signin.countries.includes(c.code)} disabled={c.code === m.country} set={(on) => setF({ ...f, signin: { countries: on ? [...f.signin.countries, c.code] : f.signin.countries.filter((x) => x !== c.code) } })}>{c.name} <Ltr>+{c.dial}</Ltr></Check>)}</div>
+      <div><Btn disabled={!f.signin.countries.length} onClick={() => save("signin")}>{t.save}</Btn></div></section>
     <section className="card"><h2>{t.pricing}</h2><p className="muted">{t.pricingNote}</p><div className="grid">{num("commissionPct", t.comPct)}{num("platformFee", `${t.fee} (${lang === "ar" ? me?.market.symbolAr : me?.market.symbolEn})`, 100)}{num("stepMinutes", t.stepMin)}{num("stepCount", t.stepCount)}{num("holdMinutes", t.hold)}{num("lastBuyMinutes", t.lastBuy)}</div><div><Btn onClick={() => save("pricing")}>{t.save}</Btn></div></section>
   </>;
 }

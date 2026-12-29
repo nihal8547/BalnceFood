@@ -14,20 +14,25 @@ import { addDevice, removeDevice } from "../services/push";
 import * as shop from "../services/shop";
 import * as users from "../services/users";
 import { flag, hhmm, idOf, line, list, parse, userOf } from "./helpers";
-import { toE164 } from "../lib/phone";
+import { phoneCountries, phoneCountryCodes, phoneOf } from "../lib/phone";
 
+/** Which country a typed number is from, as picked in the app. */
+const country2 = z.string().regex(/^[A-Z]{2}$/).optional();
 const code6 = z.string().regex(/^\d{6}$/);
 const price = z.number().int().min(100).max(10_000_000);
 
 export async function appRoutes(app: FastifyInstance) {
   app.get("/config", async (req): Promise<AppConfig> => {
-    const [g, market, testOtp] = await Promise.all([getSetting("general"), getSetting("market"), auth.otpTestMode()]);
+    const [g, market, testOtp, codes] = await Promise.all([getSetting("general"), getSetting("market"), auth.otpTestMode(), phoneCountryCodes()]);
     const ar = req.lang === "ar";
-    return { appName: ar ? g.appNameAr : g.appNameEn, maintenance: g.maintenance, supportPhone: g.supportPhone, supportWhatsapp: g.supportWhatsapp, market, terms: ar ? g.termsAr : g.termsEn, privacy: ar ? g.privacyAr : g.privacyEn, mapTiles: "https://tile.openstreetmap.org/{z}/{x}/{y}.png", mapAttribution: "© OpenStreetMap contributors", testPayments: testPayments(), testOtp };
+    return { appName: ar ? g.appNameAr : g.appNameEn, maintenance: g.maintenance, supportPhone: g.supportPhone, supportWhatsapp: g.supportWhatsapp, market, phoneCountries: phoneCountries(codes, req.lang), terms: ar ? g.termsAr : g.termsEn, privacy: ar ? g.privacyAr : g.privacyEn, mapTiles: "https://tile.openstreetmap.org/{z}/{x}/{y}.png", mapAttribution: "© OpenStreetMap contributors", testPayments: testPayments(), testOtp };
   });
 
   /* sign in */
-  app.post("/auth/otp", (req) => auth.requestOtp(parse(z.object({ phone: z.string().min(6).max(24) }), req.body).phone, req.ip, req.lang));
+  app.post("/auth/otp", (req) => {
+    const b = parse(z.object({ phone: z.string().min(4).max(24), country: country2 }), req.body);
+    return auth.requestOtp(b.phone, req.ip, req.lang, b.country);
+  });
   app.post("/auth/verify", async (req) => {
     const b = parse(z.object({ phone: z.string().min(6).max(24), code: code6 }), req.body);
     return auth.verifyOtp(b.phone, b.code, req.ip, req.lang);
@@ -150,7 +155,7 @@ export async function appRoutes(app: FastifyInstance) {
       name: line(2, 60), kind: z.enum(SHOP_KINDS), crNumber: line(4, 30), licenceNumber: line(4, 30), iban: line(15, 42), areaId: z.uuid(), address: line(3, 160),
       lat: z.number().min(-90).max(90).optional(), lng: z.number().min(-180).max(180).optional(), photoId: z.uuid().nullable().optional(), phone: z.string().max(24).optional(),
     }), req.body);
-    await shop.register(u, { ...b, phone: b.phone ? toE164(b.phone, await getSetting("market")) : undefined });
+    await shop.register(u, { ...b, phone: b.phone ? await phoneOf(b.phone) : undefined });
     return shop.shopProfile(await shop.myShop(u, "owner"), req.lang);
   });
   app.get("/my-shop", async (req) => shop.shopProfile(await shop.myShop(await userOf(req), "staff"), req.lang));
@@ -162,8 +167,8 @@ export async function appRoutes(app: FastifyInstance) {
   });
   app.post("/my-shop/staff", async (req) => {
     const u = await userOf(req);
-    const b = parse(z.object({ phone: z.string().min(6).max(24), name: line(1, 60) }), req.body);
-    await shop.addStaff(await shop.myShop(u, "owner", true), b.phone, b.name);
+    const b = parse(z.object({ phone: z.string().min(4).max(24), country: country2, name: line(1, 60) }), req.body);
+    await shop.addStaff(await shop.myShop(u, "owner", true), b.phone, b.name, b.country);
     return shop.shopProfile(await shop.myShop(u, "owner"), req.lang);
   });
   app.delete("/my-shop/staff/:id", async (req) => {

@@ -1,4 +1,4 @@
-import type { Lang } from "@daraj/shared";
+import type { AppConfig, Lang } from "@daraj/shared";
 import { ApiFail } from "./api-fail";
 import data from "./demo-data.json";
 
@@ -35,6 +35,16 @@ export async function demoRequest<R>(method: string, path: string, body: Record<
   };
   const id = path.split("/").find((x) => /^[0-9a-f-]{36}$/.test(x)) ?? "";
 
+  // A build without a server: any number and the test code open the preview.
+  if (path === "/auth/otp") {
+    const list = (page("/config") as AppConfig).phoneCountries;
+    const typed = String(body?.phone).replace(/[^\d+]/g, "");
+    return { phone: typed.startsWith("+") ? typed : `+${list.find((c) => c.code === body?.country)?.dial ?? list[0]!.dial}${typed.replace(/^0/, "")}`, resendInSec: 30, testCode: "123456" } as R;
+  }
+  if (path === "/auth/verify") {
+    if (body?.code !== "123456") throw new ApiFail(400, "otp_wrong", lang === "ar" ? "الرمز غير صحيح." : "That code is not right.");
+    return done;
+  }
   if (path === "/me") {
     if (body) me = { ...me, ...body, ...(body.alerts ? { alerts: { ...(me.alerts as object), ...(body.alerts as object) } } : {}) };
     const base = page("/me") as { alerts: object };

@@ -15,7 +15,7 @@ const config: ExpoConfig = {
   name: APP_NAME,
   slug: "daraj",
   scheme: "daraj",
-  version: "1.1.0",
+  version: "1.2.0",
   orientation: "portrait",
   icon: "./assets/icon.png",
   userInterfaceStyle: "light",
@@ -23,12 +23,12 @@ const config: ExpoConfig = {
   ios: {
     bundleIdentifier: APP_ID,
     supportsTablet: false,
-    buildNumber: "2",
+    buildNumber: "3",
     infoPlist: { CFBundleLocalizations: ["en", "ar"], CFBundleAllowMixedLocalizations: true },
   },
   android: {
     package: APP_ID,
-    versionCode: 2,
+    versionCode: 3,
     ...(existsSync(join(__dirname, GOOGLE)) || existsSync(GOOGLE) ? { googleServicesFile: GOOGLE } : {}),
     adaptiveIcon: { foregroundImage: "./assets/adaptive-icon.png", backgroundColor: "#2E0F2B" },
     permissions: ["android.permission.CAMERA", "android.permission.ACCESS_COARSE_LOCATION", "android.permission.ACCESS_FINE_LOCATION"],
