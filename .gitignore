@@ -12,3 +12,4 @@ apps/mobile/ios/
 *.tsbuildinfo
 uploads/
 .DS_Store
+dump.rdb
