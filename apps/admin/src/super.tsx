@@ -33,7 +33,7 @@ export function Whatsapp() {
     <div className="two">
       <section className="card">
         <Check on={f.enabled} set={(enabled) => set({ enabled })}>{t.waOn}</Check><Check on={f.testMode} set={(testMode) => set({ testMode })}>{t.waTest}</Check><hr />
-        <F label={t.baseUrl}><In ltr v={f.baseUrl} set={(baseUrl) => set({ baseUrl })} placeholder="https://api.webia.qa" /></F>
+        <F label={t.baseUrl}><In ltr v={f.baseUrl} set={(baseUrl) => set({ baseUrl })} placeholder="https://api.webbea.qa" /></F>
         <F label={t.apiKey} help={f.apiKeySet ? t.keySet(f.apiKeyHint) : t.keyNone}><In ltr type="password" autoComplete="off" v={key} set={setKey} /></F>
         <hr /><h3>{t.advanced}</h3>
         <div className="grid">

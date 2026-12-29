@@ -68,7 +68,7 @@ export const DEFAULTS = {
   market: MARKETS.QA as Market,
   pricing: { commissionPct: 15, platformFee: 200, stepMinutes: 30, stepCount: 4, holdMinutes: 5, lastBuyMinutes: 15 } as PricingSettings,
   otp: {
-    enabled: false, testMode: false, baseUrl: "https://api.webia.qa", path: "/send-otp", method: "POST", auth: "bearer", authName: "Authorization",
+    enabled: false, testMode: false, baseUrl: "https://api.webbea.qa", path: "/send-otp", method: "POST", auth: "bearer", authName: "Authorization",
     apiKeySealed: null, apiKeyHint: "", contentType: "json", body: '{\n  "phone": "{{phone}}",\n  "otp": "{{otp}}",\n  "message": "{{message}}"\n}',
     phoneFormat: "digits", successField: "", successValue: "",
     messageEn: "{{otp}} is your {{app}} code. It expires in 5 minutes. Do not share it.",
