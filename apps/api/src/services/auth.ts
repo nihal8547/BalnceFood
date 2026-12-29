@@ -8,6 +8,7 @@ import { digits, hashToken, hmac, newToken, same } from "../lib/crypto";
 import { fail } from "../lib/errors";
 import { toE164 } from "../lib/phone";
 import { sendOtpQueued } from "../lib/queue";
+import { placeOf } from "../lib/guard";
 import { limitOrThrow } from "../lib/rateLimit";
 import { redis } from "../lib/redis";
 import { getSetting } from "../lib/settings";
@@ -27,10 +28,11 @@ export async function otpTestMode() {
 
 export async function requestOtp(input: string, ip: string, lang: Lang) {
   const phone = toE164(input, await getSetting("market"));
-  await limitOrThrow(`otp:ip:${ip}`, { limit: 20, windowSec: 3600 });
+  await limitOrThrow(`otp:ip:${placeOf(ip)}`, { limit: 20, windowSec: 3600 });
   const wait = await redis.ttl(`otp:wait:${phone}`);
   if (wait > 0) return fail(429, "too_many", { retryAfter: wait });
   await limitOrThrow(`otp:phone:${phone}`, { limit: 5, windowSec: 3600 });
+  await limitOrThrow("otp:all", { limit: config.OTP_PER_HOUR, windowSec: 3600 });
 
   const test = await otpTestMode();
   const cfg = await getSetting("otp");
@@ -53,7 +55,7 @@ export async function requestOtp(input: string, ip: string, lang: Lang) {
 
 export async function verifyOtp(input: string, code: string, ip: string, lang: Lang) {
   const phone = toE164(input, await getSetting("market"));
-  await limitOrThrow(`otpv:ip:${ip}`, { limit: 60, windowSec: 3600 });
+  await limitOrThrow(`otpv:ip:${placeOf(ip)}`, { limit: 60, windowSec: 3600 });
   // Count the try before checking, so parallel guesses cannot slip past the limit.
   const res = await redis.multi().incr(`otp:tries:${phone}`).expire(`otp:tries:${phone}`, OTP_TTL).get(`otp:code:${phone}`).exec();
   const tries = Number(res?.[0]?.[1] ?? 99);
@@ -115,8 +117,10 @@ const DUMMY = hashPassword("no such person");
 
 export async function adminLogin(emailIn: string, password: string, ip: string) {
   const email = emailIn.trim().toLowerCase();
-  await limitOrThrow(`admin:ip:${ip}`, { limit: 20, windowSec: 900 });
-  await limitOrThrow(`admin:email:${email}`, { limit: 8, windowSec: 900 });
+  await limitOrThrow(`admin:ip:${placeOf(ip)}`, { limit: 20, windowSec: 900 });
+  // Counted per address first, so a stranger cannot lock the owner out by guessing.
+  await limitOrThrow(`admin:email:${placeOf(ip)}:${email}`, { limit: 8, windowSec: 900 });
+  await limitOrThrow(`admin:email:${email}`, { limit: 100, windowSec: 900 });
   const [admin] = await db.select().from(t.admins).where(eq(t.admins.email, email));
   // Do the same work for an unknown email, so the answer time gives nothing away.
   const good = await verify(admin?.passwordHash ?? (await DUMMY), password);

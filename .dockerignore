@@ -1,0 +1,14 @@
+**/node_modules
+**/.next
+**/.env
+**/.expo
+**/uploads
+apps/mobile/android
+apps/mobile/ios
+apps/mobile/app
+apps/mobile/src
+apps/mobile/assets
+deploy
+.git
+*.rdb
+*.apk

@@ -27,20 +27,27 @@ export async function take(key: string, { limit, windowSec }: Limit, cost = 1) {
   return { ok: ok === 1, left, wait };
 }
 
+const here = new Map<string, { n: number; until: number }>();
+export function takeHere(key: string, { limit, windowSec }: Limit) {
+  const now = Date.now();
+  if (here.size > 50_000) for (const [k, v] of here) if (v.until < now) here.delete(k);
+  if (here.size > 100_000) here.clear();
+  let b = here.get(key);
+  if (!b || b.until < now) here.set(key, (b = { n: 0, until: now + windowSec * 1000 }));
+  b.n++;
+  return { ok: b.n <= limit, left: Math.max(0, limit - b.n), wait: Math.ceil((b.until - now) / 1000) };
+}
+
 /** Throws 429 with Retry-After when the bucket is empty. */
 export async function limitOrThrow(key: string, limit: Limit) {
   const r = await take(key, limit);
   if (!r.ok) throw new AppError(429, "too_many", { retryAfter: Math.max(1, r.wait) });
 }
 
-/** The general limit on every request. If Redis is down the request goes through: an outage should not lock everyone out. */
+/** The general limit on every request. It keeps working without Redis. */
 export async function generalLimit(key: string, limit: Limit, reply: FastifyReply) {
-  let r;
-  try {
-    r = await take(key, limit);
-  } catch {
-    return;
-  }
+  // While Redis is away each server counts for itself, so the door is never left open.
+  const r = await take(key, limit).catch(() => takeHere(key, limit));
   reply.header("ratelimit-limit", limit.limit).header("ratelimit-remaining", r.left);
   if (!r.ok) throw new AppError(429, "too_many", { retryAfter: Math.max(1, r.wait) });
 }

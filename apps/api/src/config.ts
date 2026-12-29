@@ -23,6 +23,11 @@ const Env = z.object({
   /** Requests a minute. Signed-in people are counted by account, everyone else by address. */
   RATE_USER: z.coerce.number().default(240),
   RATE_IP: z.coerce.number().default(300),
+  /** An address that is refused this many times in a minute is shut out for BLOCK_MINUTES. */
+  BLOCK_AFTER: z.coerce.number().default(200),
+  BLOCK_MINUTES: z.coerce.number().default(15),
+  /** The most WhatsApp codes an hour for everyone together, so an attack cannot run up the bill. */
+  OTP_PER_HOUR: z.coerce.number().default(1000),
 });
 
 const env = Env.parse(process.env);

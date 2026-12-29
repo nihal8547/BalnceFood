@@ -43,6 +43,7 @@
   "devDependencies": {
     "@types/react": "~19.3",
     "babel-preset-expo": "^58.0.32",
+    "leaflet": "^1.9.4",
     "typescript": "~6.0.3"
   }
 }

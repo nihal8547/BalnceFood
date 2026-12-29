@@ -1,0 +1,103 @@
+# Runs everything on one server. Copy .env.example to .env in this folder first, then:
+#   docker compose up -d --build
+name: daraj
+x-limits: &limits
+  restart: unless-stopped
+  security_opt: ["no-new-privileges:true"]
+  logging: { driver: json-file, options: { max-size: "20m", max-file: "5" } }
+
+x-api: &api
+  <<: *limits
+  build: { context: .., dockerfile: deploy/api.Dockerfile }
+  image: daraj-api
+  cap_drop: ["ALL"]
+  environment: &env
+    NODE_ENV: production
+    DATABASE_URL: postgres://daraj:${DB_PASSWORD:?Set DB_PASSWORD in deploy/.env}@db:5432/daraj
+    REDIS_URL: redis://redis:6379
+    APP_SECRET: ${APP_SECRET:?Set APP_SECRET in deploy/.env}
+    JWT_SECRET: ${JWT_SECRET:?Set JWT_SECRET in deploy/.env}
+    SUPER_ADMIN_EMAIL: ${SUPER_ADMIN_EMAIL:?Set SUPER_ADMIN_EMAIL in deploy/.env}
+    SUPER_ADMIN_PASSWORD: ${SUPER_ADMIN_PASSWORD:?Set SUPER_ADMIN_PASSWORD in deploy/.env}
+    PUBLIC_URL: https://${API_DOMAIN:?Set API_DOMAIN in deploy/.env}
+    CORS_ORIGINS: https://${ADMIN_DOMAIN:?Set ADMIN_DOMAIN in deploy/.env}
+    UPLOAD_DIR: /data/uploads
+    # nginx is the one proxy the API believes about where a request came from.
+    TRUST_PROXY_HOPS: "1"
+    RUN_WORKER: "false"
+    DEMO_MODE: ${DEMO_MODE:-false}
+    ALLOW_TEST_PAYMENTS: ${ALLOW_TEST_PAYMENTS:-false}
+    RATE_USER: ${RATE_USER:-240}
+    RATE_IP: ${RATE_IP:-300}
+    BLOCK_AFTER: ${BLOCK_AFTER:-200}
+    BLOCK_MINUTES: ${BLOCK_MINUTES:-15}
+    OTP_PER_HOUR: ${OTP_PER_HOUR:-1000}
+
+services:
+  db:
+    <<: *limits
+    image: postgres:17-alpine
+    environment: { POSTGRES_USER: daraj, POSTGRES_DB: daraj, POSTGRES_PASSWORD: "${DB_PASSWORD}" }
+    volumes: ["db:/var/lib/postgresql/data"]
+    networks: [inside]
+    healthcheck: { test: ["CMD-SHELL", "pg_isready -U daraj"], interval: 5s, timeout: 3s, retries: 20 }
+
+  redis:
+    <<: *limits
+    image: redis:8-alpine
+    command: ["redis-server", "--appendonly", "yes", "--maxmemory", "512mb", "--maxmemory-policy", "noeviction"]
+    volumes: ["redis:/data"]
+    networks: [inside]
+    healthcheck: { test: ["CMD", "redis-cli", "ping"], interval: 5s, timeout: 3s, retries: 20 }
+
+  migrate:
+    <<: *api
+    restart: "no"
+    command: ["node", "--import", "tsx", "src/db/migrate.ts"]
+    networks: [inside]
+    depends_on: { db: { condition: service_healthy } }
+
+  api:
+    <<: *api
+    volumes: ["uploads:/data/uploads"]
+    networks: [inside, outside]
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+      redis: { condition: service_healthy }
+    healthcheck: { test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:4000/health').then(r=>process.exit(r.ok?0:1),()=>process.exit(1))"], interval: 10s, timeout: 5s, retries: 12 }
+
+  # Sends the WhatsApp codes and closes finished offers. Kept apart, so a rush on the API does not delay the codes.
+  worker:
+    <<: *api
+    command: ["node", "--import", "tsx", "src/worker.ts"]
+    networks: [inside, outside]
+    depends_on: { api: { condition: service_healthy } }
+
+  admin:
+    <<: *limits
+    build: { context: .., dockerfile: deploy/admin.Dockerfile }
+    image: daraj-admin
+    cap_drop: ["ALL"]
+    environment: { API_URL: "http://api:4000" }
+    networks: [inside]
+    depends_on: { api: { condition: service_healthy } }
+
+  nginx:
+    <<: *limits
+    image: nginx:1.29-alpine
+    ports: ["80:80", "443:443"]
+    environment: { API_DOMAIN: "${API_DOMAIN}", ADMIN_DOMAIN: "${ADMIN_DOMAIN}" }
+    volumes:
+      - ./nginx/nginx.conf:/etc/nginx/nginx.conf:ro
+      - ./nginx/daraj.conf.template:/etc/nginx/templates/daraj.conf.template:ro
+      - ./nginx/cloudflare.conf:/etc/nginx/cloudflare.conf:ro
+      - ./certs:/certs:ro
+    networks: [inside, outside]
+    depends_on: { api: { condition: service_healthy }, admin: { condition: service_started } }
+
+networks:
+  # Only nginx has open ports. The database, Redis and admin panel also have no way out to the internet;
+  # the API and worker do, to reach the WhatsApp platform.
+  inside: { internal: true }
+  outside: {}
+volumes: { db: {}, redis: {}, uploads: {} }

@@ -6,6 +6,7 @@ import Fastify, { type FastifyError } from "fastify";
 import { config, isProd } from "./config";
 import { pool } from "./db";
 import { AppError, messageFor, type ErrorCode } from "./lib/errors";
+import { placeOf, refuseBlocked, strike, syncBlocks } from "./lib/guard";
 import { generalLimit } from "./lib/rateLimit";
 import { redis } from "./lib/redis";
 import { getSetting } from "./lib/settings";
@@ -19,7 +20,11 @@ export async function buildApp() {
     disableRequestLogging: isProd,
     trustProxy: config.TRUST_PROXY_HOPS ? (_address, hop) => hop < config.TRUST_PROXY_HOPS : false,
     bodyLimit: 256 * 1024,
+    // Slow or idle connections are closed, so nobody can hold them all open.
     requestTimeout: 30_000,
+    connectionTimeout: 60_000,
+    keepAliveTimeout: 65_000,
+    http: { headersTimeout: 15_000, maxHeaderSize: 16 * 1024 },
   });
   app.decorateRequest("lang", "en");
   app.decorateRequest("who", null);
@@ -36,9 +41,18 @@ export async function buildApp() {
   app.addHook("onRequest", async (req, reply) => {
     req.lang = /^ar\b/i.test(req.headers["accept-language"] ?? "") ? "ar" : "en";
     if (req.url === "/health") return;
+    const place = placeOf(req.ip);
+    refuseBlocked(place);
     req.who = await readAccess(req.headers.authorization, "app");
-    const key = req.who ? `u:${req.who.id}` : `ip:${req.ip}`;
-    await generalLimit(key, { limit: req.who ? config.RATE_USER : config.RATE_IP, windowSec: 60 }, reply);
+    if (req.who) await generalLimit(`u:${req.who.id}`, { limit: config.RATE_USER, windowSec: 60 }, reply);
+    else {
+      try {
+        await generalLimit(`ip:${place}`, { limit: config.RATE_IP, windowSec: 60 }, reply);
+      } catch (e) {
+        strike(place);
+        throw e;
+      }
+    }
     if (!req.url.startsWith("/admin/") && !req.url.startsWith("/config") && (await getSetting("general")).maintenance) throw new AppError(503, "maintenance", { retryAfter: 60 });
   });
 
@@ -57,10 +71,17 @@ export async function buildApp() {
   });
   app.setNotFoundHandler((req, reply) => reply.status(404).send({ error: "not_found", message: messageFor("not_found", req.lang) }));
 
+  // Checked at most once every two seconds, so asking for it over and over reaches nothing behind it.
+  let health = { at: 0, result: Promise.resolve([false, false]) };
   app.get("/health", async (_req, reply) => {
-    const [pg, rd] = await Promise.all([pool.query("select 1").then(() => true, () => false), redis.ping().then(() => true, () => false)]);
+    if (Date.now() - health.at > 2_000) health = { at: Date.now(), result: Promise.all([pool.query("select 1").then(() => true, () => false), redis.ping().then(() => true, () => false)]) };
+    const [pg, rd] = await health.result;
     return reply.status(pg && rd ? 200 : 503).send({ ok: pg && rd, postgres: pg, redis: rd });
   });
+  if (config.NODE_ENV !== "test") {
+    const i = setInterval(() => void syncBlocks().catch(() => null), 10_000).unref();
+    app.addHook("onClose", async () => clearInterval(i));
+  }
   await app.register(appRoutes);
   await app.register(adminRoutes, { prefix: "/admin" });
   return app;

@@ -40,7 +40,7 @@ export async function seed() {
   await db.insert(t.shopStaff).values({ shopId: shops[0]!.id, phone: "+966500000011", name: "Bilal" });
 
   // Two weeks of trading.
-  const texts: [string, number][] = [["The fatayer were really fresh. I came at 9 and did not have to wait.", 5], ["Generous portions. Parking is a little hard.", 4], ["كل شيء طازج والتعامل لطيف.", 5], ["Great price for this much food.", 5], ["جيد، لكن العلبة كانت صغيرة قليلًا.", 4], ["Quick pickup, friendly staff.", 5]];
+  const texts: [string, number][] = [["Everything was really fresh. I came at 9 and did not have to wait.", 5], ["Generous portions. Parking is a little hard.", 4], ["كل شيء طازج والتعامل لطيف.", 5], ["Great price for this much food.", 5], ["جيد، لكن العلبة كانت صغيرة قليلًا.", 4], ["Quick pickup, friendly staff.", 5]];
   const active = SHOPS.map((s, i) => ({ s, row: shops[i]! })).filter((x) => x.s.state === "approved");
   for (let d = 14; d >= 1; d--)
     for (const { s, row } of active) {

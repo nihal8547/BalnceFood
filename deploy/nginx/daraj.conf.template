@@ -1,0 +1,79 @@
+upstream api { server api:4000; keepalive 64; }
+upstream admin { server admin:3000; keepalive 16; }
+
+ssl_certificate /certs/fullchain.pem;
+ssl_certificate_key /certs/privkey.pem;
+ssl_protocols TLSv1.2 TLSv1.3;
+ssl_session_cache shared:tls:10m;
+ssl_session_timeout 1d;
+
+proxy_http_version 1.1;
+proxy_set_header Connection "";
+proxy_set_header Host $host;
+proxy_set_header X-Forwarded-Host $host;
+proxy_set_header X-Forwarded-Proto https;
+# Replaced, never added to: a visitor cannot make up an address.
+proxy_set_header X-Forwarded-For $remote_addr;
+proxy_connect_timeout 3s;
+proxy_read_timeout 30s;
+
+# Anything that does not ask for one of our names gets no answer.
+server {
+  listen 80 default_server;
+  listen 443 ssl default_server;
+  http2 on;
+  server_name _;
+  return 444;
+}
+server {
+  listen 80;
+  server_name ${API_DOMAIN} ${ADMIN_DOMAIN};
+  return 301 https://$host$request_uri;
+}
+
+server {
+  listen 443 ssl;
+  http2 on;
+  server_name ${API_DOMAIN};
+  add_header Strict-Transport-Security "max-age=31536000" always;
+  limit_conn conns 100;
+  error_page 429 = @toomany;
+  error_page 502 504 = @away;
+
+  location / {
+    limit_req zone=general burst=150 nodelay;
+    proxy_pass http://api;
+  }
+  location /auth/ {
+    limit_req zone=signin burst=20 nodelay;
+    limit_req zone=general burst=150 nodelay;
+    proxy_pass http://api;
+  }
+  location = /files {
+    limit_req zone=signin burst=10 nodelay;
+    client_max_body_size 6m;
+    proxy_pass http://api;
+  }
+  # The admin routes are only for the admin panel, inside this server.
+  location /admin/ { return 404; }
+
+  location @toomany { internal; default_type application/json; add_header Retry-After 5 always; return 429 '{"error":"too_many","message":"Too many tries. Wait a little and try again.","retryAfter":5}'; }
+  location @away { internal; default_type application/json; add_header Retry-After 5 always; return 503 '{"error":"busy","message":"We are very busy right now. Try again in a moment.","retryAfter":5}'; }
+}
+
+server {
+  listen 443 ssl;
+  http2 on;
+  server_name ${ADMIN_DOMAIN};
+  add_header Strict-Transport-Security "max-age=31536000" always;
+  limit_conn conns 60;
+
+  location / {
+    limit_req zone=panel burst=100 nodelay;
+    proxy_pass http://admin;
+  }
+  location = /api/auth/login {
+    limit_req zone=signin burst=10 nodelay;
+    proxy_pass http://admin;
+  }
+}
