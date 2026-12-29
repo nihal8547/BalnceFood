@@ -26,7 +26,7 @@ const config: ExpoConfig = {
     versionCode: 1,
     adaptiveIcon: { foregroundImage: "./assets/adaptive-icon.png", backgroundColor: "#2E0F2B" },
     permissions: ["android.permission.CAMERA", "android.permission.ACCESS_COARSE_LOCATION", "android.permission.ACCESS_FINE_LOCATION"],
-    blockedPermissions: ["android.permission.RECORD_AUDIO"],
+    blockedPermissions: ["android.permission.RECORD_AUDIO", "android.permission.SYSTEM_ALERT_WINDOW"],
   },
   web: { bundler: "metro", output: "single", favicon: "./assets/icon.png" },
   plugins: [

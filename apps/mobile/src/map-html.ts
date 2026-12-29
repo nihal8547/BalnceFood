@@ -11,7 +11,7 @@ var map=L.map("m",{zoomControl:false}).setView([24.7,46.68],13);map.attributionC
 L.tileLayer(${JSON.stringify(tiles)},{maxZoom:19,attribution:${JSON.stringify(credit)}}).addTo(map);
 var layer=L.layerGroup().addTo(map),first=true;
 window.draw=function(s){layer.clearLayers();var pts=[];if(s.me){L.marker([s.me.lat,s.me.lng],{icon:L.divIcon({className:"",html:'<div class="me"></div>',iconSize:[22,22]}),interactive:false}).addTo(layer);pts.push([s.me.lat,s.me.lng])}
-s.pins.forEach(function(p){var d=document.createElement("div");d.className="p"+(p.on?" on":"");d.textContent=p.label;L.marker([p.lat,p.lng],{icon:L.divIcon({className:"",html:d,iconSize:[0,0]}),zIndexOffset:p.on?1000:0}).on("click",function(){send({pin:p.id})}).addTo(layer);pts.push([p.lat,p.lng])});
+s.pins.forEach(function(p){var d=document.createElement("div");d.className="p"+(p.on?" on":"");d.dir="auto";d.textContent=p.label;L.marker([p.lat,p.lng],{icon:L.divIcon({className:"",html:d,iconSize:[0,0]}),zIndexOffset:p.on?1000:0}).on("click",function(){send({pin:p.id})}).addTo(layer);pts.push([p.lat,p.lng])});
 if(first&&pts.length){first=false;map.fitBounds(pts,{paddingTopLeft:[60,110],paddingBottomRight:[60,60],maxZoom:15})}};
 window.go=function(a,b){map.flyTo([a,b],15)};
 window.addEventListener("message",function(e){try{var o=JSON.parse(e.data);if(o.draw)draw(o.draw);if(o.go)go(o.go.lat,o.go.lng)}catch(_){}});

@@ -20,11 +20,12 @@ export function useDir() {
   return { rtl, start: (rtl ? "flex-end" : "flex-start") as "flex-end" | "flex-start", row: (rtl ? "row-reverse" : "row") as "row-reverse" | "row", text: { textAlign: rtl ? "right" : "left", writingDirection: rtl ? "rtl" : "ltr" } as TextStyle };
 }
 type TProps = { s?: number; w?: W; c?: string; center?: boolean; strike?: boolean; lh?: number; lines?: number; flex?: boolean; heading?: boolean; style?: StyleProp<TextStyle>; children: ReactNode };
+// Arabic letters reach lower than Latin ones, and Android cuts off whatever leaves the line.
 export function T({ s = 15, w = 400, c = C.ink, center, strike, lh, lines, flex, heading, style, children }: TProps) {
   const d = useDir();
   return (
     <Text accessibilityRole={heading ? "header" : undefined} numberOfLines={lines} maxFontSizeMultiplier={1.4}
-      style={[{ fontFamily: font(w), fontSize: s, lineHeight: Math.round(s * (lh ?? (s > 20 ? 1.25 : 1.4))), color: c }, d.text, center && { textAlign: "center" }, strike && { textDecorationLine: "line-through" }, flex && { flex: 1 }, style]}>
+      style={[{ fontFamily: font(w), fontSize: s, lineHeight: Math.round(s * Math.max(lh ?? (s > 20 ? 1.25 : 1.4), d.rtl && !(typeof children === "number" || (typeof children === "string" && !/[\u0600-\u06FF]/.test(children))) ? 1.5 : 0)), color: c }, d.text, center && { textAlign: "center" }, strike && { textDecorationLine: "line-through" }, flex && { flex: 1 }, style]}>
       {children}
     </Text>
   );
