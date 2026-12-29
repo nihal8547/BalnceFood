@@ -1,4 +1,4 @@
-import type { Allergen, Category, FoodIcon, Lang, MyShop, OrderStatus, PricePreview, ShopEarnings, ShopItem, ShopKind, ShopOfferView, ShopOrderRow, ShopToday } from "@daraj/shared";
+import type { OfferTimes, Allergen, Category, FoodIcon, Lang, MyShop, OrderStatus, PricePreview, ShopEarnings, ShopItem, ShopKind, ShopOfferView, ShopOrderRow, ShopToday } from "@daraj/shared";
 import { and, asc, desc, eq, gte, inArray, lt, sql } from "drizzle-orm";
 import { db, t } from "../db";
 import { fail } from "../lib/errors";
@@ -142,6 +142,17 @@ export async function preview(s: ShopRow, first: number, last: number, start: st
   return { steps, netMin: last - commissionOf(last, pct), netMax: first - commissionOf(first, pct), commissionPct: pct };
 }
 
+/** Times to start from on the "new offer" page, so an offer posted late in the evening is right without changing anything. */
+export async function offerTimes(): Promise<OfferTimes> {
+  const c = await ctx("en");
+  const [h = 0, m = 0] = hourMinute(c.now, c.market.timezone).split(":").map(Number);
+  const soon = Math.ceil((h * 60 + m) / 5) * 5;
+  const start = Math.max(19 * 60, soon >= 1440 ? h * 60 + m : soon);
+  const end = start + (c.pricing.stepCount - 1) * c.pricing.stepMinutes + 60;
+  const text = (x: number) => `${String(Math.floor(x / 60) % 24).padStart(2, "0")}:${String(x % 60).padStart(2, "0")}`;
+  return { madeAt: text(start - 300), start: text(start), pickupEnd: text(end), eatBefore: text(end + 90) };
+}
+
 export type NewOffer = {
   itemId?: string | null; title: string; contents: string; icon: FoodIcon; category: Category; veg: boolean; allergens: Allergen[]; qty: number; usualPrice: number;
   madeAt: string; eatBefore: string; start: string; pickupEnd: string; firstPrice: number; lastPrice: number;
@@ -152,8 +163,10 @@ export async function postOffer(s: ShopRow, o: NewOffer) {
   if (!(o.lastPrice < o.firstPrice && o.firstPrice < o.usualPrice)) return fail(400, "price_order");
   const day = dayKey(c.now, tz);
   // Times are given as a clock. Anything "before" the start belongs to the next day, so late shops can close after midnight.
-  const startsAt = atLocal(day, o.start, tz);
-  if (startsAt.getTime() < c.now.getTime() - 5 * 60_000) return fail(400, "time_order", { details: { field: "start" } });
+  let startsAt = atLocal(day, o.start, tz);
+  if (startsAt.getTime() < c.now.getTime() - 60 * 60_000) return fail(400, "time_order", { details: { field: "start" } });
+  // A start time that has just passed means "now".
+  if (startsAt < c.now) startsAt = c.now;
   const after = (hhmm: string) => { const d = atLocal(day, hhmm, tz); return d <= startsAt ? atLocal(addDays(day, 1), hhmm, tz) : d; };
   const pickupEnd = after(o.pickupEnd);
   const eatBefore = after(o.eatBefore);

@@ -20,10 +20,10 @@ export async function seed() {
   const rnd = () => ((seedN = (seedN * 16_807) % 2_147_483_647) - 1) / 2_147_483_646;
   const ago = (min: number) => new Date(now.getTime() - min * 60_000);
 
-  await saveSetting("general", { ...DEFAULTS.general, supportPhone: "+966500000000", supportWhatsapp: "+966500000000" });
-  const areas = await db.insert(t.areas).values(AREAS.map(({ key: _k, ...a }) => ({ ...a, cityEn: "Riyadh", cityAr: "الرياض" }))).returning();
+  await saveSetting("general", { ...DEFAULTS.general, supportPhone: "+97450000000", supportWhatsapp: "+97450000000" });
+  const areas = await db.insert(t.areas).values(AREAS.map(({ key: _k, ...a }) => ({ ...a, cityEn: "Doha", cityAr: "الدوحة" }))).returning();
   const areaId = (key: string) => areas[AREAS.findIndex((a) => a.key === key)]!.id;
-  const people = await db.insert(t.users).values(CUSTOMERS.map(([name, phone]) => ({ name, phone, areaId: areaId("olaya"), createdAt: ago(30 * 1440) }))).returning();
+  const people = await db.insert(t.users).values(CUSTOMERS.map(([name, phone]) => ({ name, phone, areaId: areaId("sadd"), createdAt: ago(30 * 1440) }))).returning();
   const sara = people[0]!;
   const owners = await db.insert(t.users).values(SHOPS.map((s) => ({ name: s.owner, phone: s.phone, areaId: areaId(s.area), createdAt: ago(45 * 1440) }))).returning();
 
@@ -32,12 +32,12 @@ export async function seed() {
     const created = live ? ago(40 * 1440) : ago(i * 60);
     return {
       ownerId: owners[i]!.id, nameEn: s.en, nameAr: s.ar, kind: s.kind, areaId: areaId(s.area), addressEn: s.addrEn, addressAr: s.addrAr, lat: s.lat, lng: s.lng, phone: s.phone,
-      crNumber: `${DEMO_CR}${s.key}`, licenceNumber: `SAMPLE-${1000 + i}`, iban: `SA00SAMPLE000000000000${String(i + 1).padStart(2, "0")}`, kitchenAllergens: s.kitchen, status: s.state,
+      crNumber: `${DEMO_CR}${s.key}`, licenceNumber: `SAMPLE-${1000 + i}`, iban: `QA00SAMPLE00000000000000000${String(i + 1).padStart(2, "0")}`, kitchenAllergens: s.kitchen, status: s.state,
       licenceOkAt: s.checked ? new Date(created.getTime() + 3_600_000) : null, ibanOkAt: s.checked ? new Date(created.getTime() + 3_600_000) : null, visitAt: live ? null : atLocal(addDays(today, 1), "11:00", tz), visitDoneAt: live ? ago(39 * 1440) : null, approvedAt: live ? ago(38 * 1440) : null, createdAt: created,
     };
   })).returning();
   await db.insert(t.shopItems).values(SHOPS.flatMap((s, i) => s.items.map((x) => ({ shopId: shops[i]!.id, titleEn: x.en, titleAr: x.ar, contentsEn: x.cEn, contentsAr: x.cAr, icon: x.icon, category: x.cat, veg: x.veg, usualPrice: x.usual, allergens: x.al }))));
-  await db.insert(t.shopStaff).values({ shopId: shops[0]!.id, phone: "+966500000011", name: "Bilal" });
+  await db.insert(t.shopStaff).values({ shopId: shops[0]!.id, phone: "+97450000011", name: "Bilal" });
 
   // Two weeks of trading.
   const texts: [string, number][] = [["Everything was really fresh. I came at 9 and did not have to wait.", 5], ["Generous portions. Parking is a little hard.", 4], ["كل شيء طازج والتعامل لطيف.", 5], ["Great price for this much food.", 5], ["جيد، لكن العلبة كانت صغيرة قليلًا.", 4], ["Quick pickup, friendly staff.", 5]];
@@ -80,15 +80,15 @@ export async function seed() {
   };
   await say("citybread", "closed", "I came at 9 and the door was locked.", 20 * 60);
   await say("sahra", "bad_food", "The kofta smelled sour.", 12);
-  await say("diwan", "wrong_item", "I paid for chicken kabsa and got plain rice.", 5);
+  await say("diwan", "wrong_item", "I paid for chicken majboos and got plain rice.", 5);
   await db.update(t.offers).set({ status: "paused" }).where(eq(t.offers.shopId, shops[5]!.id));
 
   for (const k of [0, 1, 2]) await db.insert(t.savedShops).values({ userId: sara.id, shopId: shops[k]!.id });
   const kabsa = SHOPS[2]!.items[0]!;
-  await notify(db, [sara.id], "saved_offer", { titleEn: "Tamees and foul", titleAr: "تميس وفول", shopEn: "Umm Khalid Kitchen", shopAr: "مطبخ أم خالد", price: 3000 });
+  await notify(db, [sara.id], "saved_offer", { titleEn: "Paratha and daal", titleAr: "براتا ودال", shopEn: "Umm Khalid Kitchen", shopAr: "مطبخ أم خالد", price: 3000 });
   await notify(db, [sara.id], "price", { titleEn: kabsa.en, titleAr: kabsa.ar, shopEn: "Diwan Kitchen", shopAr: "مطبخ الديوان", price: 4200, left: 4 });
   await redis.del("cache:areas", "cache:live-offers");
-  console.log(`Sample data added.\n  Customer:   ${CUSTOMERS[0][1]} (Sara)\n  Shop owner: ${SHOPS[0]!.phone} (Qamh Bakery)\n  Shop staff: +966500000011`);
+  console.log(`Sample data added.\n  Customer:   ${CUSTOMERS[0][1]} (Sara)\n  Shop owner: ${SHOPS[0]!.phone} (Qamh Bakery)\n  Shop staff: +97450000011`);
 }
 if (process.argv[1]?.includes("seed")) {
   await seed();

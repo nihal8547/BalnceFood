@@ -10,6 +10,7 @@ import { listNotifications } from "../services/notify";
 import * as offers from "../services/offers";
 import * as orders from "../services/orders";
 import { testPayments } from "../services/payments";
+import { addDevice, removeDevice } from "../services/push";
 import * as shop from "../services/shop";
 import * as users from "../services/users";
 import { flag, hhmm, idOf, line, list, parse, userOf } from "./helpers";
@@ -45,6 +46,19 @@ export async function appRoutes(app: FastifyInstance) {
       alerts: z.object({ priceReached: z.boolean(), savedShops: z.boolean(), pickupEnding: z.boolean(), nearby: z.boolean(), promos: z.boolean(), quietNight: z.boolean() }).partial().optional(),
     }), req.body);
     return users.me(await users.updateMe(await userOf(req), b), b.lang ?? req.lang);
+  });
+  /* push messages: the phone says where it can be reached */
+  app.put("/me/device", async (req) => {
+    const u = await userOf(req);
+    await limitOrThrow(`device:${u.id}`, { limit: 30, windowSec: 3600 });
+    const b = parse(z.discriminatedUnion("platform", [z.object({ platform: z.literal("android"), token: z.string().regex(/^[\w:.-]{60,1000}$/) }), z.object({ platform: z.literal("ios"), token: z.string().regex(/^[0-9a-fA-F]{64,200}$/) })]), req.body);
+    await addDevice(u.id, req.who!.sid, b.platform, b.token);
+    return { ok: true };
+  });
+  app.delete("/me/device", async (req) => {
+    await userOf(req);
+    await removeDevice(req.who!.sid);
+    return { ok: true };
   });
   app.get("/areas", (req) => offers.areas(req.lang, parse(z.object({ q: z.string().max(60).default("") }), req.query).q));
   app.get("/notifications", async (req) => listNotifications((await userOf(req)).id, req.lang));
@@ -161,6 +175,7 @@ export async function appRoutes(app: FastifyInstance) {
   const staff = async (req: Parameters<typeof userOf>[0]) => shop.myShop(await userOf(req), "staff", true);
   app.get("/my-shop/today", async (req) => shop.today(await owner(req), req.lang));
   app.get("/my-shop/items", async (req) => shop.items(await owner(req), req.lang));
+  app.get("/my-shop/times", async (req) => (await owner(req), shop.offerTimes()));
   app.post("/my-shop/preview", async (req) => {
     const b = parse(z.object({ firstPrice: price, lastPrice: price, start: hhmm }), req.body);
     return shop.preview(await owner(req), b.firstPrice, b.lastPrice, b.start, req.lang);

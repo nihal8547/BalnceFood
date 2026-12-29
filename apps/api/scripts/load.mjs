@@ -14,7 +14,7 @@ const send = (method, path, { ip, token, body } = {}) => new Promise((done) => {
 });
 const people = [];
 for (let i = 0; i < 60; i++) {
-  const ip = `172.20.${i}.1`, phone = `+9665710${String(Math.floor(Math.random() * 1e5)).padStart(5, "0")}`;
+  const ip = `172.20.${i}.1`, phone = `+974571${String(Math.floor(Math.random() * 1e5)).padStart(5, "0")}`;
   await send("POST", "/auth/otp", { ip, body: { phone } });
   const v = await send("POST", "/auth/verify", { ip, body: { phone, code: "123456" } });
   if (v.status === 200) people.push({ ip, token: JSON.parse(v.body).tokens.accessToken });

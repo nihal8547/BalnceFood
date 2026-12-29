@@ -27,7 +27,7 @@ async function person(phone) {
   return { token, pages, acts, get, act };
 }
 
-const c = await person("+966501234567");
+const c = await person("+97455123456");
 await c.get("/config", "/me", "/home", "/notifications", "/orders", "/saved-shops", "/areas?q=", "/offers?radiusM=10000", "/offers?sort=near", "/offers?sort=price", "/offers?sort=drop");
 for (const f of ["veg=true", "veg=false", ...["bakery", "meals", "snacks", "cake"].map((x) => `categories=${x}`)]) await c.get(`/offers?${f}`);
 for (const f of ["veg=true", "veg=false", ...["bakery", "meals", "snacks", "cake"].map((x) => `categories=${x}`), ...["wheat", "milk", "eggs", "nuts"].map((x) => `avoid=${x}`), "maxPrice=3000", "minPrice=3000&maxPrice=5000", "minPrice=5000"]) await c.get(`/offers?sort=near&${f}`);
@@ -40,19 +40,19 @@ for (const o of offers.filter((x) => x.state === "live")) {
   const order = await c.act(`hold ${o.id}`, "POST", "/orders", { offerId: o.id, qty: 1 }, (a) => [`/orders/${a.id}`], (a) => `/orders/${a.id}`);
   const p = `/orders/${order.id}`;
   for (const qty of [2, 1]) await c.act(`qty${qty} ${order.id}`, "PATCH", p, { qty }, [p], () => p);
-  await c.act(`pay ${order.id}`, "POST", `${p}/pay`, { method: "mada" }, [p], () => p);
+  await c.act(`pay ${order.id}`, "POST", `${p}/pay`, { method: "naps" }, [p], () => p);
   bought.push(p);
 }
 const failed = {};
 for (const l of LANGS) {
   const order = await raw("POST", "/orders", c.token, l, { offerId: offers[0].id, qty: 1 });
-  const r = await fetch(`${API}/orders/${order.id}/pay`, { method: "POST", headers: { "accept-language": l, authorization: `Bearer ${c.token}`, "content-type": "application/json" }, body: JSON.stringify({ method: "mada", simulateFailure: true }) });
+  const r = await fetch(`${API}/orders/${order.id}/pay`, { method: "POST", headers: { "accept-language": l, authorization: `Bearer ${c.token}`, "content-type": "application/json" }, body: JSON.stringify({ method: "naps", simulateFailure: true }) });
   failed[l] = (await r.json()).message;
   await raw("POST", `/orders/${order.id}/cancel`, c.token, l, {});
 }
 
-const s = await person("+966500000001");
-await s.get("/me", "/my-shop", "/my-shop/today", "/my-shop/items", "/my-shop/orders", "/my-shop/earnings", "/my-shop/statement");
+const s = await person("+97450000001");
+await s.get("/me", "/my-shop", "/my-shop/today", "/my-shop/items", "/my-shop/times", "/my-shop/orders", "/my-shop/earnings", "/my-shop/statement");
 const mine = s.pages["/my-shop/today"].en.offers[0].id;
 const page = `/my-shop/offers/${mine}`;
 await s.get(page, "/areas?q=");

@@ -3,13 +3,14 @@ import { eq } from "drizzle-orm";
 import type { FastifyInstance } from "fastify";
 import { createServer, type IncomingMessage, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { buildApp } from "../src/app";
 import { db, pool, t } from "../src/db";
 import { sendOtp } from "../src/lib/otpProvider";
 import { closeQueues, startWorkers } from "../src/lib/queue";
 import { redis } from "../src/lib/redis";
 import { DEFAULTS, saveSetting } from "../src/lib/settings";
+import { offerTimes, postOffer } from "../src/services/shop";
 import { closeDay } from "../src/services/admin";
 import { hashPassword } from "../src/services/auth";
 import { tick } from "../src/services/clock";
@@ -26,7 +27,7 @@ async function call<T = Record<string, unknown>>(method: "GET" | "POST" | "PUT" 
   return { status: r.statusCode, headers: r.headers, text: r.body, body: (r.headers["content-type"]?.toString().includes("json") ? r.json() : null) as T };
 }
 let n = 0;
-async function signIn(phone = `+96655${String(1_000_000 + n++)}`) {
+async function signIn(phone = `+974${String(55_000_000 + n++)}`) {
   await redis.del(`otp:wait:${phone}`, `rl:otp:ip:127.0.0.1`, "rl:otpv:ip:127.0.0.1");
   expect((await call("POST", "/auth/otp", { body: { phone } })).status).toBe(200);
   const r = await call<{ tokens: AuthTokens }>("POST", "/auth/verify", { body: { phone, code: "123456" } });
@@ -44,7 +45,7 @@ const stock = async (id: string) => (await db.select().from(t.offers).where(eq(t
 const buy = async (token: string, offerId: string, qty = 1) => {
   const h = await call<OrderView>("POST", "/orders", { token, body: { offerId, qty } });
   expect(h.status).toBe(200);
-  const p = await call<OrderView>("POST", `/orders/${h.body.id}/pay`, { token, body: { method: "mada" } });
+  const p = await call<OrderView>("POST", `/orders/${h.body.id}/pay`, { token, body: { method: "naps" } });
   expect(p.status).toBe(200);
   return p.body;
 };
@@ -54,12 +55,12 @@ const adminToken = async (email: string, password: string) => (await call<AuthTo
 
 beforeAll(async () => {
   app = await buildApp();
-  const [a] = await db.insert(t.areas).values({ nameEn: "Al Olaya", nameAr: "العليا", cityEn: "Riyadh", cityAr: "الرياض", lat: 24.695, lng: 46.685 }).returning();
+  const [a] = await db.insert(t.areas).values({ nameEn: "Al Sadd", nameAr: "السد", cityEn: "Doha", cityAr: "الدوحة", lat: 25.285, lng: 51.499 }).returning();
   areaId = a!.id;
-  const owner = await signIn("+966500000001");
+  const owner = await signIn("+97450000001");
   ownerToken = owner.token;
   const [u] = await db.select().from(t.users).where(eq(t.users.phone, owner.phone));
-  const [s] = await db.insert(t.shops).values({ ownerId: u!.id, nameEn: "Qamh Bakery", nameAr: "مخبز قمح", kind: "bakery", areaId, lat: 24.6995, lng: 46.6882, phone: owner.phone, crNumber: "1010", licenceNumber: "2020", iban: "SA0380000000608010167519", status: "approved", licenceOkAt: new Date(), ibanOkAt: new Date() }).returning();
+  const [s] = await db.insert(t.shops).values({ ownerId: u!.id, nameEn: "Qamh Bakery", nameAr: "مخبز قمح", kind: "bakery", areaId, lat: 25.2896, lng: 51.5019, phone: owner.phone, crNumber: "1010", licenceNumber: "2020", iban: "SA0380000000608010167519", status: "approved", licenceOkAt: new Date(), ibanOkAt: new Date() }).returning();
   shopId = s!.id;
   const passwordHash = await hashPassword("super-password-1");
   await db.insert(t.admins).values([
@@ -77,7 +78,7 @@ afterAll(async () => {
 
 describe("signing in", () => {
   it("limits guesses and uses each code once", async () => {
-    const phone = "+966559990001";
+    const phone = "+97455990001";
     await call("POST", "/auth/otp", { body: { phone } });
     expect((await call("POST", "/auth/otp", { body: { phone } })).status).toBe(429);
     for (let i = 0; i < 5; i++) expect((await call("POST", "/auth/verify", { body: { phone, code: "000000" } })).body.error).toBe("otp_wrong");
@@ -85,7 +86,7 @@ describe("signing in", () => {
     expect((await call("POST", "/auth/verify", { body: { phone, code: "123456" } })).body.error).toBe("otp_expired");
   });
   it("gives one session when the same code arrives many times at once", async () => {
-    const phone = "+966559990002";
+    const phone = "+97455990002";
     await call("POST", "/auth/otp", { body: { phone } });
     const all = await Promise.all(Array.from({ length: 4 }, () => call("POST", "/auth/verify", { body: { phone, code: "123456" } })));
     expect(all.filter((r) => r.status === 200)).toHaveLength(1);
@@ -112,9 +113,9 @@ describe("buying", () => {
     const q = await call<OrderView>("PATCH", `/orders/${h.body.id}`, { token, body: { qty: 3 } });
     expect(q.body.total).toBe(7400);
     expect(await stock(offerId)).toBe(2);
-    const bad = await call("POST", `/orders/${h.body.id}/pay`, { token, body: { method: "mada", simulateFailure: true } });
+    const bad = await call("POST", `/orders/${h.body.id}/pay`, { token, body: { method: "naps", simulateFailure: true } });
     expect(bad.status).toBe(402);
-    const [a, b] = await Promise.all([1, 2].map(() => call<OrderView>("POST", `/orders/${h.body.id}/pay`, { token, body: { method: "mada" } })));
+    const [a, b] = await Promise.all([1, 2].map(() => call<OrderView>("POST", `/orders/${h.body.id}/pay`, { token, body: { method: "naps" } })));
     expect(a!.body.code).toMatch(/^\d{4}$/);
     expect(b!.body.code).toBe(a!.body.code);
     expect((await db.select().from(t.payments).where(eq(t.payments.orderId, h.body.id))).filter((p) => p.status === "paid")).toHaveLength(1);
@@ -135,7 +136,7 @@ describe("buying", () => {
     expect(await stock(offerId)).toBe(4);
     await db.update(t.orders).set({ holdExpiresAt: min(-1) }).where(eq(t.orders.offerId, offerId));
     const held = (await db.select().from(t.orders).where(eq(t.orders.offerId, offerId))).find((o) => o.status === "held")!;
-    expect((await call("POST", `/orders/${held.id}/pay`, { token, body: { method: "mada" } })).body.error).toBe("hold_expired");
+    expect((await call("POST", `/orders/${held.id}/pay`, { token, body: { method: "naps" } })).body.error).toBe("hold_expired");
     await tick();
     await tick();
     expect(await stock(offerId)).toBe(5);
@@ -165,8 +166,8 @@ describe("the shop", () => {
     expect((await call("POST", `/orders/${o.id}/rating`, { token, body: { stars: 1 } })).body.error).toBe("already_rated");
   });
   it("lets staff check codes but not post offers or see earnings", async () => {
-    await call("POST", "/my-shop/staff", { token: ownerToken, body: { phone: "+966557770001", name: "Bilal" } });
-    const staff = await signIn("+966557770001");
+    await call("POST", "/my-shop/staff", { token: ownerToken, body: { phone: "+97455770001", name: "Bilal" } });
+    const staff = await signIn("+97455770001");
     expect((await call("GET", "/my-shop/orders", { token: staff.token })).status).toBe(200);
     expect((await call("GET", "/my-shop/earnings", { token: staff.token })).status).toBe(403);
     expect((await call("GET", "/my-shop/today", { token: staff.token })).status).toBe(403);
@@ -176,6 +177,21 @@ describe("the shop", () => {
     const base = { title: "Box", contents: "Food in a box", icon: "bread", category: "bakery", veg: true, allergens: [], qty: 5, usualPrice: 4800, madeAt: "14:00", eatBefore: "23:59", start: "23:58", pickupEnd: "23:59", firstPrice: 3200, lastPrice: 2000 };
     expect((await call("POST", "/my-shop/offers", { token: ownerToken, body: { ...base, lastPrice: 4000 } })).body.error).toBe("price_order");
     expect((await call("POST", "/my-shop/offers", { token: ownerToken, body: base })).body.error).toBe("time_order");
+  });
+  it("suggests times that can be posted as they are, at any hour", async () => {
+    const [shop] = await db.select().from(t.shops).where(eq(t.shops.id, shopId));
+    vi.useFakeTimers({ toFake: ["Date"] });
+    try {
+      for (const hour of ["00:30", "14:00", "19:02", "21:47", "23:58"]) {
+        vi.setSystemTime(new Date(`2027-01-10T${hour}:20+03:00`));
+        const times = await offerTimes();
+        // The person takes three minutes to fill in the rest.
+        vi.setSystemTime(Date.now() + 100_000);
+        const id = await postOffer(shop!, { title: "Late box", contents: "Food in a box", icon: "bread", category: "bakery", veg: true, allergens: [], qty: 5, usualPrice: 4800, firstPrice: 3200, lastPrice: 2000, ...times });
+        const [o] = await db.delete(t.offers).where(eq(t.offers.id, id)).returning();
+        expect([hour, o!.startsAt.getTime() >= Date.now(), o!.madeAt < o!.startsAt, o!.pickupEnd < o!.eatBefore]).toEqual([hour, true, true, true]);
+      }
+    } finally { vi.useRealTimers(); }
   });
   it("counts boxes sold over the counter", async () => {
     const id = await addOffer(1);
@@ -194,7 +210,7 @@ describe("complaints, refunds and payouts", () => {
     expect((await db.select().from(t.offers).where(eq(t.offers.id, offerId)))[0]!.status).toBe("paused");
 
     // Close today, with the complaint open: that payout must not go out.
-    const today = dayKey(new Date(), "Asia/Riyadh");
+    const today = dayKey(new Date(), "Asia/Qatar");
     await closeDay(today);
     await closeDay(today);
     const due = (await call<PayoutRow[]>("GET", "/admin/payouts?scope=due", { token: superToken })).body;
@@ -281,19 +297,19 @@ describe("WhatsApp codes", () => {
     expect((await call("PUT", "/admin/settings/otp", { token: superToken, body: { ...form(), body: "not json" } })).status).toBe(400);
   });
   it("sends a real code that signs the person in", async () => {
-    const phone = "+966558880001";
+    const phone = "+97455880001";
     const r = await call("POST", "/auth/otp", { body: { phone }, lang: "ar" });
     expect(r.body).toMatchObject({ testCode: null });
     const sent = seen.at(-1)!;
     expect(sent.url).toBe("/api/send?x=1");
     expect(sent.headers.authorization).toBe("Bearer k-12345678-abcd");
     const b = JSON.parse(sent.body) as { to: string; code: string; text: string };
-    expect(b).toMatchObject({ to: "966558880001", text: `${b.code} رمز درج` });
+    expect(b).toMatchObject({ to: "97455880001", text: `${b.code} رمز درج` });
     expect((await call("POST", "/auth/verify", { body: { phone, code: "123456" === b.code ? "000000" : "123456" } })).status).toBe(400);
     expect((await call("POST", "/auth/verify", { body: { phone, code: b.code } })).status).toBe(200);
   });
   it("tells the person when the provider fails, and lets them try again at once", async () => {
-    const phone = "+966558880002";
+    const phone = "+97455880002";
     status = 500;
     expect((await call("POST", "/auth/otp", { body: { phone } })).body.error).toBe("otp_send_failed");
     status = 200;
@@ -303,6 +319,6 @@ describe("WhatsApp codes", () => {
     expect((await call("POST", "/auth/otp", { body: { phone } })).status).toBe(200);
     const log = await call("GET", "/admin/settings/otp/log", { token: superToken });
     expect(log.text).toContain("no credit");
-    expect(log.text).not.toContain("+966558880002");
+    expect(log.text).not.toContain("+97455880002");
   });
 });

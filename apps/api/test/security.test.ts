@@ -30,9 +30,9 @@ const at = (m: number) => new Date(Date.now() + m * 60_000);
 beforeAll(async () => {
   app = await buildApp();
   await redis.flushdb();
-  area = (await db.insert(t.areas).values({ nameEn: "Safe", nameAr: "آمن", cityEn: "Riyadh", cityAr: "الرياض", lat: 24.6, lng: 46.6 }).returning())[0]!.id;
-  [sara, eve, owner] = [await signIn("+966561000001"), await signIn("+966561000002"), await signIn("+966561000003")];
-  shop = (await call<MyShop>("POST", "/my-shop", { token: owner, body: { name: "Safe Shop", kind: "bakery", crNumber: "10101010", licenceNumber: "20202020", iban: "SA0380000000608010167519", areaId: area, address: "King Road" } })).body.id;
+  area = (await db.insert(t.areas).values({ nameEn: "Safe", nameAr: "آمن", cityEn: "Doha", cityAr: "الدوحة", lat: 25.2, lng: 51.5 }).returning())[0]!.id;
+  [sara, eve, owner] = [await signIn("+97456100001"), await signIn("+97456100002"), await signIn("+97456100003")];
+  shop = (await call<MyShop>("POST", "/my-shop", { token: owner, body: { name: "Safe Shop", kind: "bakery", crNumber: "10101010", licenceNumber: "20202020", iban: "QA58DOHB00001234567890ABCDEFG", areaId: area, address: "King Road" } })).body.id;
   await db.update(t.shops).set({ status: "approved" }).where(eq(t.shops.id, shop));
   offer = (await db.insert(t.offers).values({ shopId: shop, titleEn: "Box", titleAr: "بوكس", contentsEn: "Food", contentsAr: "طعام", icon: "bread", category: "bakery", veg: true, usualPrice: 4000, prices: [3000, 2000], stepMinutes: 30, qtyTotal: 9, qtyLeft: 9, madeAt: at(-200), eatBefore: at(200), startsAt: at(-5), pickupEnd: at(100) }).returning())[0]!.id;
   await db.insert(t.admins).values({ name: "Boss", email: "boss@safe.test", passwordHash: await hashPassword("long-enough-password"), role: "super_admin", permissions: [], mustChangePassword: false });
@@ -44,7 +44,7 @@ afterAll(async () => { await app.close(); await closeQueues(); await pool.end();
 describe("one person cannot reach another's things", () => {
   it("guards every order route by its owner", async () => {
     const o = (await call<OrderView>("POST", "/orders", { token: sara, body: { offerId: offer, qty: 1 } })).body;
-    const tries: ["GET" | "POST" | "PATCH", string, object?][] = [["GET", ""], ["PATCH", "", { qty: 2 }], ["POST", "/pay", { method: "mada" }], ["POST", "/collected"], ["POST", "/rating", { stars: 1 }], ["POST", "/complaint", { reason: "closed" }]];
+    const tries: ["GET" | "POST" | "PATCH", string, object?][] = [["GET", ""], ["PATCH", "", { qty: 2 }], ["POST", "/pay", { method: "naps" }], ["POST", "/collected"], ["POST", "/rating", { stars: 1 }], ["POST", "/complaint", { reason: "closed" }]];
     for (const [m, p, body] of tries) expect([p, (await call(m, `/orders/${o.id}${p}`, { token: eve, body })).status >= 400]).toEqual([p, true]);
     await call("POST", `/orders/${o.id}/cancel`, { token: eve });
     expect((await call<OrderView>("GET", `/orders/${o.id}`, { token: sara })).body).toMatchObject({ status: "held", qty: 1 });
@@ -52,7 +52,7 @@ describe("one person cannot reach another's things", () => {
   it("asks for a sign-in on every private route, and for an admin on every admin route", async () => {
     const id = crypto.randomUUID();
     for (const p of ["/me", "/home", "/offers", `/offers/${id}`, "/orders", `/orders/${id}`, "/notifications", "/saved-shops", "/my-shop", "/my-shop/today", "/my-shop/orders", "/my-shop/earnings"]) expect([p, (await call("GET", p)).status]).toEqual([p, 401]);
-    for (const p of ["today", "shops", `shops/${id}`, "offers", "orders", "complaints", "payouts", "payouts.csv", "customers", "settings", "settings/otp", "settings/otp/log", "areas", "admins", "audit"]) {
+    for (const p of ["today", "shops", `shops/${id}`, "offers", "orders", "complaints", "payouts", "payouts.csv", "customers", "settings", "settings/otp", "settings/otp/log", "settings/push", "settings/push/stats", "areas", "admins", "audit"]) {
       expect([p, (await call("GET", `/admin/${p}`)).status]).toEqual([p, 401]);
       // A customer's or a shop's token is worth nothing here.
       expect([p, (await call("GET", `/admin/${p}`, { token: owner })).status]).toEqual([p, 401]);
@@ -128,15 +128,15 @@ describe("floods", () => {
   it("caps codes for each address, each phone and everyone together", async () => {
     const send = (phone: string, ip: string) => call("POST", "/auth/otp", { ip, body: { phone } }).then((r) => r.status);
     const same = [];
-    for (let i = 0; i < 25; i++) same.push(await send(`+9665620000${10 + i}`, "198.51.100.1"));
+    for (let i = 0; i < 25; i++) same.push(await send(`+974562000${10 + i}`, "198.51.100.1"));
     expect(same.filter((s) => s === 200).length).toBe(20);
-    const phone = "+966563000001";
+    const phone = "+97456300001";
     const one = [];
     for (let i = 0; i < 7; i++) { await redis.del(`otp:wait:${phone}`); one.push(await send(phone, `198.51.100.${10 + i}`)); }
     expect(one.filter((s) => s === 200).length).toBe(5);
     await take("otp:all", { limit: config.OTP_PER_HOUR, windowSec: 3600 }, 900);
     let ok = 0;
-    for (let i = 0; i < 130; i++) if ((await send(`+96656400${1000 + i}`, `192.0.2.${i}`)) === 200) ok++;
+    for (let i = 0; i < 130; i++) if ((await send(`+9745640${1000 + i}`, `192.0.2.${i}`)) === 200) ok++;
     expect(ok).toBeLessThan(110);
     await redis.del("rl:otp:all");
   });

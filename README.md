@@ -1,6 +1,6 @@
 # Daraj (درج)
 
-Surplus food at falling prices. A shop posts what is left near closing time, the price drops one step at a time, and paying locks the price. Customers collect with a four-digit code.
+Surplus food at falling prices, made for Qatar. A shop posts what is left near closing time, the price drops one step at a time, and paying locks the price. Customers collect with a four-digit code.
 
 | Folder | What it is |
 |---|---|
@@ -12,7 +12,7 @@ Surplus food at falling prices. A shop posts what is left near closing time, the
 
 ## Run it on your computer
 
-You need Node 22.13 or newer, PostgreSQL 16+ and Redis 7+.
+You need Node 22.13 or newer. PostgreSQL and Redis come from Docker: `docker compose up -d` in this folder starts both, for this computer only. (Or use your own PostgreSQL 16+ and Redis 7+.)
 
 ```bash
 npm install
@@ -31,12 +31,12 @@ Sample sign-ins while test mode is on (code `123456`):
 
 | Who | Number |
 |---|---|
-| Customer (Sara) | +966 50 123 4567 |
-| Shop owner (Qamh Bakery) | +966 50 000 0001 |
-| Shop staff | +966 50 000 0011 |
+| Customer (Sara) | +974 5512 3456 |
+| Shop owner (Qamh Bakery) | +974 5000 0001 |
+| Shop staff | +974 5000 0011 |
 | Super admin | the email and password in `apps/api/.env`. A new password is asked for at the first sign-in. |
 
-Tests: `npm test` (needs a second database, see `apps/api/vitest.config.ts`) and `npm run typecheck`.
+Tests: `npm test` (uses a second database, `daraj_test`, which the Docker setup makes for you) and `npm run typecheck`.
 
 ## Connect the WhatsApp OTP platform
 
@@ -47,6 +47,21 @@ Admin panel, **WhatsApp OTP** (super admin only). Nothing about the platform is 
 3. How a success looks in the answer, if the platform answers 200 even for failures.
 
 Save, then **Send a test code**. When it arrives, tick **Send codes through this platform** and untick **Test mode**.
+
+## Push notifications
+
+The server sends them itself, straight to Google (Android) and Apple (iPhone). Every notice is first saved in the database together with the change that caused it, then delivered by the worker, with new tries if Google or Apple does not answer. What is sent: price alerts, last box, saved and nearby shops, pickup ending, new order (shop), refunds, shop approval, daily reminder, and news from the super admin. Each person chooses in the app, with quiet nights.
+
+**Android**
+1. Make a project in the [Firebase console](https://console.firebase.google.com) and add an Android app with the package name `com.balncefood.daraj`.
+2. Download `google-services.json` into `apps/mobile/` and build the app again. Git ignores the file. For a build elsewhere, give its path in `GOOGLE_SERVICES_JSON`.
+3. In Firebase: Project settings, Service accounts, Generate new private key. Add that file in the admin panel, **Push notifications**. Never put it in the repository or a chat.
+
+**iPhone**
+1. In the Apple Developer account make a key with Apple Push Notifications service, and note the Key ID and Team ID.
+2. Add the `.p8` file and both ids in the admin panel, **Push notifications**.
+
+Then sign in to the app on a phone, allow notifications, and use **Send a test notification** in the panel. It shows the exact answer from Google or Apple. Without `google-services.json` the app works, but Android phones cannot be reached. The sample data mode shows a notification made by the phone itself.
 
 ## Put it on a server
 
@@ -63,9 +78,14 @@ Database changes are applied on each start. Only nginx is open to the internet. 
 
 To begin with the sample data: `docker compose run --rm migrate node --import tsx src/db/seed.ts`. **This replaces everything in the database.**
 
-Backup, every day, copied off the server: `docker compose exec -T db pg_dump -U daraj -Fc daraj > daraj.dump`. Shop and complaint photos are in the `uploads` volume.
+The `backup` service saves the database every night at 3:00 Qatar time in `deploy/backups` and keeps 14 days. Copy that folder and the `uploads` volume (photos) to another place too. By hand:
 
-Keep `APP_SECRET` safe. Without it the saved WhatsApp key has to be entered again.
+```bash
+docker compose exec -T backup sh /backup.sh now
+docker compose exec -T backup sh -c 'pg_restore --clean --if-exists -d daraj /backups/<file>'   # puts a copy back
+```
+
+Keep `APP_SECRET` safe. Without it the saved WhatsApp and push keys have to be entered again.
 
 ## Too many requests and attacks
 
@@ -79,6 +99,21 @@ Each layer stops what the one before lets through.
 | **Sign-in codes** | Limits for each number and address, five wrong tries, and `OTP_PER_HOUR` for everyone together, so an attack cannot run up the WhatsApp bill. |
 | **Overload** | When the server is too busy it answers "busy, try again" at once. The app waits and tries again by itself. |
 | **Orders** | Stock is locked in the database and payments carry a one-time key, so a rush or a double tap cannot sell the same box twice or charge twice. |
+
+## Security rules
+
+| Who | What they can do |
+|---|---|
+| Not signed in | Read the settings of the app, areas, and sign in. Nothing else. |
+| Customer | Their own orders, alerts and profile. |
+| Shop staff | See the shop's orders and check codes. No prices, no earnings. |
+| Shop owner | Their own shop only. |
+| Admin | Only the parts the super admin ticked: shops, offers, orders, complaints, payouts, customers. |
+| Super admin | Everything, and alone: WhatsApp, push notifications, settings, areas, admins, activity log. |
+
+The API checks this on every request; hiding a button is never the protection. `apps/api/test/push.test.ts` tries every admin route with every permission, and fails if a new route is added without a rule. Signing out, blocking a person or turning off an admin works at once.
+
+Never commit: `.env`, `google-services.json`, service account files, `.p8`, `.pem`, keystores, database copies. `.gitignore` and `.dockerignore` cover them all.
 
 Also: Argon2 passwords, short sign-in tokens with rotating renewal, admin tokens in httpOnly cookies, permissions checked in the API for every request, an activity log, and uploads checked to really be photos.
 
@@ -112,7 +147,7 @@ A build made this way is signed with the debug key. That is fine for trying it o
 
 - Connect the WhatsApp platform and turn test mode off.
 - Connect a payment gateway in `apps/api/src/services/payments.ts`. Until then only test payments exist, and they are refused when `ALLOW_TEST_PAYMENTS=false`.
-- Choose the country, currency, commission and fees in **Settings**.
+- Check the commission and fees in **Settings**. Qatar (QAR, +974) is already chosen.
 - Pick a map provider (`mapTiles` in `apps/api/src/routes/app.ts`). The map uses OpenStreetMap's public tiles, which are not meant for a busy app.
 - Have a native Arabic speaker and a lawyer read the texts and terms.
-- Phone push notifications are not built. Notices show inside the app.
+- Add the Firebase and Apple keys for push notifications, and send a test to a real phone of each kind.

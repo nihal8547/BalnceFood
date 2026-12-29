@@ -1,11 +1,14 @@
 import { Rubik_400Regular, Rubik_500Medium, Rubik_600SemiBold, Rubik_700Bold, Rubik_800ExtraBold, useFonts } from "@expo-google-fonts/rubik";
-import { Stack, useRouter, useSegments } from "expo-router";
+import { Stack, useRouter, useSegments, type Href } from "expo-router";
 import * as SplashScreen from "expo-splash-screen";
 import { StatusBar } from "expo-status-bar";
-import { useEffect } from "react";
+import type { NotificationView } from "@daraj/shared";
+import { useEffect, useRef } from "react";
 import { Pressable, View } from "react-native";
 import { SafeAreaProvider, SafeAreaView } from "react-native-safe-area-context";
+import { api } from "../src/api";
 import { AppProvider, useApp } from "../src/app-state";
+import { askPush, pushChannels, registerPhone, sampleNotice, useTapped, watchPhone } from "../src/push";
 import { Btn, C, Empty, forgetAll, Row, Screen, T, Toast } from "../src/ui";
 
 void SplashScreen.preventAutoHideAsync();
@@ -20,6 +23,29 @@ function Shell() {
   useEffect(() => { if (ready) void SplashScreen.hideAsync(); }, [ready]);
   // Signed out, or the session was closed on the server.
   useEffect(() => { if (lost) { forgetAll(); r.replace(langChosen ? "/welcome" : "/language"); } }, [lost, r, langChosen]);
+  // Push messages: channel names follow the language, and the server learns this phone's address once someone is signed in.
+  useEffect(() => { if (ready) void pushChannels(t); }, [ready, t]);
+  const who = me && !demo ? me.id : null;
+  useEffect(() => { if (who) void registerPhone(); }, [who]);
+  useEffect(() => watchPhone(() => {}), []);
+  // Asked on the first main page, when it is clear what the messages are for.
+  const main = !!me && (first === "(tabs)" || (first === "shop" && (seg as string[])[1] === "(tabs)"));
+  const asked = useRef<string | null>(null);
+  useEffect(() => {
+    const as = demo ?? "real";
+    if (!main || asked.current === as) return;
+    asked.current = as;
+    const timer = setTimeout(async () => {
+      if ((await askPush()) !== "on" || !demo) return;
+      const n = (await api.get<NotificationView[]>("/notifications").catch(() => []))[0];
+      if (n) await sampleNotice({ title: n.title, body: n.body, link: n.link ?? "/notifications" }, 6, demo === "shop" ? "orders" : "deals");
+    }, 1_200);
+    return () => { clearTimeout(timer); };
+  }, [main, demo]);
+  // A tapped message opens its page, also when the tap started the app.
+  const tapped = useTapped();
+  const inside = !!me && !["index", ""].includes(first) && !OPEN.includes(first);
+  useEffect(() => { if (tapped && inside) { tapped.done(); r.push(tapped.link as Href); } }, [tapped?.link, inside]); // eslint-disable-line react-hooks/exhaustive-deps
   if (!ready) return <View style={{ flex: 1, backgroundColor: C.ink }} />;
   if (config?.maintenance && !demo) return <Screen><Empty icon="clock" title={t.offline}><Btn label={t.retry} onPress={loadConfig} style={{ minWidth: 200 }} /></Empty></Screen>;
   return (

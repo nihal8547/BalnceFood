@@ -208,6 +208,12 @@ export type OtpSettings = {
   apiKeySet: boolean; apiKeyHint: string; body: string; contentType: "json" | "form"; phoneFormat: "plus" | "digits"; successField: string; successValue: string; messageEn: string; messageAr: string;
 };
 export type OtpLogRow = { id: string; phone: string; status: "sent" | "failed"; detail: string; ms: number; timeLabel: string };
+/** Clock times, like 19:00. */
+export type OfferTimes = { madeAt: string; start: string; pickupEnd: string; eatBefore: string };
+export type PushSettings = { enabled: boolean; fcmProject: string; fcmEmail: string; fcmReady: boolean; apnsKeyId: string; apnsTeamId: string; apnsBundleId: string; apnsSandbox: boolean; apnsReady: boolean };
+/** Counts are for the last seven days. */
+export type PushStats = { android: number; ios: number; sent: number; failed: number; gone: number; promoPeople: number; lastError: string | null };
+export type PushTestResult = { platform: "android" | "ios"; ok: boolean; detail: string };
 export type PricingSettings = { commissionPct: number; platformFee: number; stepMinutes: number; stepCount: number; holdMinutes: number; lastBuyMinutes: number };
 export type GeneralSettings = { appNameEn: string; appNameAr: string; supportPhone: string; supportWhatsapp: string; maintenance: boolean; termsEn: string; termsAr: string; privacyEn: string; privacyAr: string };
 export type { RatingTag };

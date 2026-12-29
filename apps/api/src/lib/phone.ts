@@ -3,7 +3,7 @@ import { fail } from "./errors";
 
 const latin = (s: string) => s.replace(/[٠-٩]/g, (d) => String(d.charCodeAt(0) - 0x660)).replace(/[۰-۹]/g, (d) => String(d.charCodeAt(0) - 0x6f0));
 
-/** Accepts what people type (0501234567, 501234567, +966 50..., Arabic digits) and returns +966501234567. */
+/** Accepts what people type (55123456, +974 5512 3456, Arabic digits) and returns +97455123456. */
 export function toE164(input: string, m: Market): string {
   const raw = latin(input).replace(/[^\d+]/g, "");
   let n = raw.replace(/\+/g, "");
@@ -17,7 +17,7 @@ export function toE164(input: string, m: Market): string {
   return `+${m.dial}${n}`;
 }
 export const maskPhone = (p: string) => `${p.slice(0, 6)}••••${p.slice(-2)}`;
-/** +966501234567 becomes +966 50 123 4567 */
+/** +97455123456 becomes +974 5512 3456 */
 export const prettyPhone = (p: string, dial: string) => {
   if (!p.startsWith(`+${dial}`)) return p;
   const n = p.slice(dial.length + 1);
@@ -27,6 +27,9 @@ export const prettyPhone = (p: string, dial: string) => {
 export function ibanOk(input: string) {
   const s = input.replace(/\s/g, "").toUpperCase();
   if (!/^[A-Z]{2}\d{2}[A-Z0-9]{11,30}$/.test(s)) return false;
+  // The two countries next door are here so that a mistyped IBAN is caught at once.
+  const length: Record<string, number> = { QA: 29, SA: 24, AE: 23 };
+  if (length[s.slice(0, 2)] && s.length !== length[s.slice(0, 2)]) return false;
   const n = (s.slice(4) + s.slice(0, 4)).replace(/[A-Z]/g, (c) => String(c.charCodeAt(0) - 55));
   let r = 0;
   for (const d of n) r = (r * 10 + Number(d)) % 97;

@@ -44,6 +44,9 @@ const MESSAGES = {
   last_super: ["There must be at least one active super admin.", "يجب أن يبقى مشرف عام واحد مفعّل على الأقل."],
   area_in_use: ["Shops use this area. Turn it off instead.", "توجد محلات في هذه المنطقة. أوقفها بدلًا من حذفها."],
   not_reviewed: ["Mark the licence and IBAN as checked first.", "أكّد التحقق من الرخصة والآيبان أولًا."],
+  no_devices: ["This person has not turned on notifications on any phone.", "لم يفعّل هذا الشخص الإشعارات على أي جوال."],
+  push_off: ["Push notifications are not set up yet.", "لم يتم إعداد الإشعارات بعد."],
+  push_key: ["That key file is not right.", "ملف المفتاح غير صحيح."],
   payout_blocked: ["Close the open complaint before this payout.", "أغلق الشكوى المفتوحة قبل هذا التحويل."],
 } satisfies Record<string, [string, string]>;
 

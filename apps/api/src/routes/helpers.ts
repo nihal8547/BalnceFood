@@ -27,8 +27,10 @@ export const line = (min: number, max: number) => z.string().transform((s) => s.
 
 export async function userOf(req: FastifyRequest): Promise<UserRow> {
   const who = req.who ?? fail(401, "signed_out");
-  const [u] = await db.select().from(t.users).where(eq(t.users.id, who.id));
-  if (!u) return fail(401, "signed_out");
+  // Read through the session, so signing out takes effect at once and not when the token runs out.
+  const [row] = await db.select({ u: t.users }).from(t.sessions).innerJoin(t.users, eq(t.users.id, t.sessions.userId)).where(eq(t.sessions.id, who.sid));
+  const u = row?.u;
+  if (!u || u.id !== who.id) return fail(401, "signed_out");
   if (u.blocked) return fail(403, "blocked");
   return u;
 }

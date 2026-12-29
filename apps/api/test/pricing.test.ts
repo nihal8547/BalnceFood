@@ -48,6 +48,8 @@ describe("times, phones and keys", () => {
   it("checks IBANs", () => {
     expect(ibanOk("SA03 8000 0000 6080 1016 7519")).toBe(true);
     expect(ibanOk("SA03 8000 0000 6080 1016 7518")).toBe(false);
+    expect(ibanOk("QA58 DOHB 0000 1234 5678 90AB CDEF G")).toBe(true);
+    expect(ibanOk("QA58 DOHB 0000 1234 5678 90AB CDEF")).toBe(false);
   });
   it("encrypts keys and notices tampering", () => {
     const s = seal("secret-key");

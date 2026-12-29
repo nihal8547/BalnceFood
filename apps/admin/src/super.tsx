@@ -1,5 +1,5 @@
 "use client";
-import { PERMISSIONS, type AdminRole, type AdminUserRow, type AuditRow, type GeneralSettings, type Market, type OtpLogRow, type OtpSettings, type PayMethod, type Permission, type PricingSettings } from "@daraj/shared";
+import { PERMISSIONS, type AdminRole, type AdminUserRow, type AuditRow, type GeneralSettings, type Market, type OtpLogRow, type OtpSettings, type PayMethod, type Permission, type PricingSettings, type PushSettings, type PushStats, type PushTestResult } from "@daraj/shared";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { Btn, call, Check, Dialog, F, In, Load, Ltr, Pager, Tag, useApp, useAsk, useData, type Who } from "./state";
@@ -16,7 +16,7 @@ export function Password() {
 }
 
 export function Whatsapp() {
-  const { t, run } = useApp();
+  const { t, run, me } = useApp();
   const q = useData<OtpSettings>("settings/otp");
   const log = useData<OtpLogRow[]>("settings/otp/log");
   const [f, setF] = useState<OtpSettings | null>(null);
@@ -51,14 +51,14 @@ export function Whatsapp() {
         <Btn onClick={save}>{t.save}</Btn>
       </section>
       <div className="col">
-        <section className="card"><h2>{t.sendTest}</h2><F label={t.testTo}><In ltr type="tel" v={to} set={setTo} placeholder="+966 50 123 4567" /></F><Btn kind="yellow" disabled={to.replace(/\D/g, "").length < 6} onClick={() => run(async () => { setRes(null); setRes(await call("POST", "settings/otp/test", { phone: to })); await log.reload(); })}>{t.sendTest}</Btn>{res ? <div role="status"><p className={`bold ${res.ok ? "green" : "red"}`}>{res.ok ? t.testOk : t.testBad}</p><p className="small muted" style={{ overflowWrap: "anywhere" }}><Ltr>{res.detail}</Ltr></p></div> : null}</section>
+        <section className="card"><h2>{t.sendTest}</h2><F label={t.testTo}><In ltr type="tel" v={to} set={setTo} placeholder={`+${me!.market.dial} ${me!.market.phoneExample}`} /></F><Btn kind="yellow" disabled={to.replace(/\D/g, "").length < 6} onClick={() => run(async () => { setRes(null); setRes(await call("POST", "settings/otp/test", { phone: to })); await log.reload(); })}>{t.sendTest}</Btn>{res ? <div role="status"><p className={`bold ${res.ok ? "green" : "red"}`}>{res.ok ? t.testOk : t.testBad}</p><p className="small muted" style={{ overflowWrap: "anywhere" }}><Ltr>{res.detail}</Ltr></p></div> : null}</section>
         <section className="card"><h2>{t.log}</h2><Load q={log}>{(l) => l.length ? <div className="col" style={{ gap: 10 }}>{l.slice(0, 20).map((r) => <div key={r.id} className="col tight"><div className="row between"><Ltr>{r.phone}</Ltr><Tag k={r.status === "sent" ? "ok" : "bad"}>{r.status === "sent" ? t.sent : t.testBad}</Tag></div><span className="small muted" style={{ overflowWrap: "anywhere" }}>{r.timeLabel} · {r.ms} ms · <Ltr>{r.detail}</Ltr></span></div>)}</div> : <p className="muted">{t.none}</p>}</Load></section>
       </div>
     </div>
   </>;
 }
 
-const METHODS: Record<PayMethod, string> = { apple_pay: "Apple Pay", mada: "mada", naps: "NAPS", benefit: "Benefit", upi: "UPI", card: "Visa, Mastercard" };
+const METHODS: Record<PayMethod, string> = { apple_pay: "Apple Pay", mada: "mada", naps: "QPay, Himyan", benefit: "Benefit", upi: "UPI", card: "Visa, Mastercard" };
 type All = { general: GeneralSettings; market: Market; pricing: PricingSettings; presets: Record<string, Market> };
 export function Settings() {
   const { t, run, lang, me, setMe } = useApp();
@@ -120,5 +120,62 @@ export function Audit() {
   const { t } = useApp();
   const [page, setPage] = useState(0);
   const q = useData<{ rows: AuditRow[]; more: boolean }>(`audit?page=${page}`);
-  return <><h1>{t.audit}</h1><Load q={q}>{(d) => d.rows.length ? <div className="table"><table><thead><tr><th>{t.when}</th><th>{t.who}</th><th>{t.action}</th><th>{t.target}</th><th>{t.details}</th></tr></thead><tbody>{d.rows.map((r) => <tr key={r.id}><td className="small">{r.timeLabel}</td><td className="bold">{r.admin}</td><td><Ltr><code>{r.action}</code></Ltr></td><td>{r.target}</td><td className="small muted wrap">{r.detail}</td></tr>)}</tbody></table></div> : <div className="empty">{t.none}</div>}</Load><Pager page={page} set={setPage} more={!!q.data?.more} /></>;
+  return <><h1>{t.audit}</h1><Load q={q}>{(d) => d.rows.length ? <div className="table"><table><thead><tr><th>{t.when}</th><th>{t.who}</th><th>{t.action}</th><th>{t.target}</th><th>{t.details}</th></tr></thead><tbody>{d.rows.map((r) => <tr key={r.id}><td className="small">{r.timeLabel}</td><td className="bold">{r.admin}</td><td>{t.did[r.action] ?? <Ltr><code>{r.action}</code></Ltr>}</td><td><bdi>{/^\+\d+$/.test(r.target) ? <Ltr>{r.target}</Ltr> : r.target}</bdi></td><td className="small muted wrap">{/^\+\d+$/.test(r.detail) ? <Ltr>{r.detail}</Ltr> : r.detail}</td></tr>)}</tbody></table></div> : <div className="empty">{t.none}</div>}</Load><Pager page={page} set={setPage} more={!!q.data?.more} /></>;
+}
+
+/** Picks a key file and hands over its text. The file itself is never kept in the browser. */
+function KeyFile({ label, help, accept, name, set }: { label: string; help: string; accept: string; name: string; set: (text: string, name: string) => void }) {
+  const { t, toast } = useApp();
+  return <F label={label} help={name ? t.keyPicked(name) : help}><input className="in" type="file" accept={accept} onChange={async (e) => { const x = e.target.files?.[0]; if (!x) return set("", ""); if (x.size > 10_000) { e.target.value = ""; return toast(t.keyBig, true); } set(await x.text(), x.name); }} /></F>;
+}
+export function Push() {
+  const { t, run, me } = useApp();
+  const q = useData<PushSettings>("settings/push");
+  const st = useData<PushStats>("settings/push/stats");
+  const { ask, ui } = useAsk();
+  const [f, setF] = useState<PushSettings | null>(null);
+  const [round, setRound] = useState(0);
+  const [google, setGoogle] = useState(["", ""]);
+  const [apple, setApple] = useState(["", ""]);
+  const [to, setTo] = useState("");
+  const [res, setRes] = useState<PushTestResult[] | null>(null);
+  const NEWS = { titleEn: "", titleAr: "", bodyEn: "", bodyAr: "" };
+  const [n, setN] = useState(NEWS);
+  useEffect(() => { if (q.data) setF(q.data); }, [q.data]);
+  if (!f) return <Load q={q}>{() => null}</Load>;
+  const set = (x: Partial<PushSettings>) => setF({ ...f, ...x });
+  const save = () => run(async () => {
+    await call("PUT", "settings/push", { enabled: f.enabled, apnsKeyId: f.apnsKeyId, apnsTeamId: f.apnsTeamId, apnsBundleId: f.apnsBundleId, apnsSandbox: f.apnsSandbox, ...(google[0] && { fcmJson: google[0] }), ...(apple[0] && { apnsKey: apple[0] }) });
+    setGoogle(["", ""]); setApple(["", ""]); setRound(round + 1);
+    await Promise.all([q.reload(), st.reload()]);
+  }, t.saved);
+  const saved = q.data!;
+  const live = saved.enabled && (saved.fcmReady || saved.apnsReady);
+  const state = (ok: boolean) => <Tag k={ok ? "ok" : "wait"}>{ok ? t.keyReady : t.keyMissing}</Tag>;
+  return <>
+    <div className="top"><h1>{t.push}</h1><Tag k={live ? "ok" : "wait"}>{live ? t.pushLive : t.pushIdle}</Tag></div>
+    <p className="muted">{t.pushIntro}</p>
+    <Load q={st}>{(s) => <><section className="card stats">{([[t.phonesAndroid, s.android], [t.phonesIos, s.ios], [t.sent7, s.sent], [t.failed7, s.failed]] as [string, number][]).map(([k, v]) => <div key={k} className="stat"><b>{v}</b><span className="muted small">{k}</span></div>)}</section>{s.lastError ? <p className="small red" style={{ overflowWrap: "anywhere" }}>{t.lastError}: <Ltr>{s.lastError}</Ltr></p> : null}</>}</Load>
+    <div className="two">
+      <section className="card" key={round}>
+        <Check on={f.enabled} set={(enabled) => set({ enabled })}>{t.pushOn}</Check><hr />
+        <div className="row between"><h2>Android</h2>{state(saved.fcmReady)}</div>
+        <KeyFile label={t.fcmFile} help={saved.fcmReady ? t.fcmSaved(saved.fcmProject) : t.fcmHelp} accept=".json,application/json" name={google[1]!} set={(a, b) => setGoogle([a, b])} />
+        <hr /><div className="row between"><h2>iPhone</h2>{state(saved.apnsReady)}</div>
+        <KeyFile label={t.apnsFile} help={saved.apnsReady ? t.apnsSaved : t.apnsHelp} accept=".p8" name={apple[1]!} set={(a, b) => setApple([a, b])} />
+        <div className="grid"><F label="Key ID"><In ltr maxLength={10} v={f.apnsKeyId} set={(v) => set({ apnsKeyId: v.trim().toUpperCase() })} /></F><F label="Team ID"><In ltr maxLength={10} v={f.apnsTeamId} set={(v) => set({ apnsTeamId: v.trim().toUpperCase() })} /></F></div>
+        <F label={t.bundleId}><In ltr v={f.apnsBundleId} set={(v) => set({ apnsBundleId: v.trim() })} /></F>
+        <Check on={f.apnsSandbox} set={(apnsSandbox) => set({ apnsSandbox })}>{t.sandbox}</Check>
+        <Btn onClick={save}>{t.save}</Btn>
+      </section>
+      <div className="col">
+        <section className="card"><h2>{t.pushTest}</h2><p className="muted">{t.pushTestText}</p><F label={t.pushTo}><In ltr type="tel" v={to} set={setTo} placeholder={`+${me!.market.dial} ${me!.market.phoneExample}`} /></F><Btn kind="yellow" disabled={to.replace(/\D/g, "").length < 6} onClick={() => run(async () => { setRes(null); setRes(await call("POST", "settings/push/test", { phone: to })); await st.reload(); })}>{t.pushTest}</Btn>
+          {res ? <div role="status" className="col tight">{res.map((x, i) => <div key={i}><p className={`bold ${x.ok ? "green" : "red"}`}>{x.platform === "ios" ? "iPhone" : "Android"}: {x.ok ? t.sent : t.testBad}</p>{x.detail ? <p className="small muted" style={{ overflowWrap: "anywhere" }}><Ltr>{x.detail}</Ltr></p> : null}</div>)}</div> : null}</section>
+        <section className="card"><h2>{t.news}</h2><p className="muted">{t.newsText(st.data?.promoPeople ?? 0)}</p>
+          <F label={t.newsTitleEn}><In v={n.titleEn} maxLength={60} set={(titleEn) => setN({ ...n, titleEn })} /></F><F label={t.newsBodyEn}><textarea className="in" dir="ltr" maxLength={160} value={n.bodyEn} onChange={(e) => setN({ ...n, bodyEn: e.target.value })} /></F>
+          <F label={t.newsTitleAr}><input className="in" dir="rtl" maxLength={60} value={n.titleAr} onChange={(e) => setN({ ...n, titleAr: e.target.value })} /></F><F label={t.newsBodyAr}><textarea className="in" dir="rtl" maxLength={160} value={n.bodyAr} onChange={(e) => setN({ ...n, bodyAr: e.target.value })} /></F>
+          <Btn disabled={!live || Object.values(n).some((x) => x.trim().length < 3)} onClick={() => ask({ title: t.newsAsk, text: t.newsAskText(st.data?.promoPeople ?? 0), go: () => run(async () => { await call("POST", "push/send", n); setN(NEWS); await st.reload(); }, t.newsSent) })}>{t.newsSend}</Btn>{live ? null : <p className="small muted">{t.newsNeed}</p>}</section>
+      </div>
+    </div>{ui}
+  </>;
 }

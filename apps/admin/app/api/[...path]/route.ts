@@ -30,7 +30,7 @@ async function handle(req: NextRequest, { params }: { params: Promise<{ path: st
   if (write) {
     const origin = req.headers.get("origin");
     const host = req.headers.get("x-forwarded-host") ?? req.headers.get("host");
-    if (!origin || new URL(origin).host !== host) return say(403, "forbidden", "Forbidden");
+    if (!origin || !URL.canParse(origin) || new URL(origin).host !== host) return say(403, "forbidden", "Forbidden");
   }
   const jar = await cookies();
   const lang = jar.get("lang")?.value === "ar" ? "ar" : "en";

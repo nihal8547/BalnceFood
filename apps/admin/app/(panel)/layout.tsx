@@ -7,7 +7,7 @@ import { call, useApp, type Who } from "../../src/state";
 
 type Key = keyof typeof ICONS;
 const WORK: [Permission | "today", Key][] = [["today", "home"], ["shops", "shop"], ["offers", "bag"], ["orders", "doc"], ["complaints", "help"], ["payouts", "wallet"], ["customers", "user"]];
-const SUPER: [string, Key][] = [["whatsapp", "phone"], ["settings", "filter"], ["areas", "pin"], ["admins", "user"], ["audit", "clock"]];
+const SUPER: [string, Key][] = [["whatsapp", "phone"], ["push", "bell"], ["settings", "filter"], ["areas", "pin"], ["admins", "user"], ["audit", "clock"]];
 export default function Panel({ children }: { children: ReactNode }) {
   const { me, setMe, t, lang, setLang, run } = useApp();
   const path = usePathname().split("/")[1];

@@ -4,13 +4,14 @@ import { boolean, check, date, doublePrecision, index, integer, jsonb, pgEnum, p
 /**
  * The single source of truth for the database. Change it here, then run `npm run db:generate`
  * to write a migration and `npm run db:migrate` to apply it.
- * Money is an integer in the smallest unit (halalas, dirhams, paise).
+ * Money is an integer in the smallest unit (dirhams, halalas, paise).
  */
 const id = () => uuid("id").primaryKey().defaultRandom();
 const ts = (name: string) => timestamp(name, { withTimezone: true, mode: "date" });
 const createdAt = () => ts("created_at").notNull().defaultNow();
 
 export const langEnum = pgEnum("lang", ["en", "ar"]);
+export const platformEnum = pgEnum("platform", ["android", "ios"]);
 export const shopKind = pgEnum("shop_kind", ["bakery", "restaurant", "home_kitchen", "catering"]);
 export const shopStatus = pgEnum("shop_status", ["pending", "needs_info", "approved", "paused", "rejected"]);
 export const foodIcon = pgEnum("food_icon", ["fatayer", "bread", "cake", "kabsa", "tamees"]);
@@ -84,6 +85,17 @@ export const sessions = pgTable("sessions", {
   index("sessions_previous").on(t.previousHash),
   check("sessions_owner", sql`num_nonnulls(${t.userId}, ${t.adminId}) = 1`),
 ]);
+
+/** One row per phone that may be sent push notifications. It goes when the person signs out, because it belongs to the session. */
+export const devices = pgTable("devices", {
+  id: id(),
+  userId: uuid("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+  sessionId: uuid("session_id").notNull().unique().references(() => sessions.id, { onDelete: "cascade" }),
+  platform: platformEnum("platform").notNull(),
+  token: text("token").notNull().unique(),
+  seenAt: ts("seen_at").notNull().defaultNow(),
+  createdAt: createdAt(),
+}, (t) => [index("devices_user").on(t.userId)]);
 
 export const files = pgTable("files", {
   id: id(),
@@ -313,8 +325,11 @@ export const notifications = pgTable("notifications", {
   params: jsonb("params").notNull().$type<Record<string, string | number>>(),
   link: text("link"),
   readAt: ts("read_at"),
+  /** When the push message for this row is due. Empty once it was sent, or when there is nobody to send it to. */
+  pushAt: ts("push_at").defaultNow(),
+  pushTries: smallint("push_tries").notNull().default(0),
   createdAt: createdAt(),
-}, (t) => [index("notifications_user").on(t.userId, t.createdAt)]);
+}, (t) => [index("notifications_user").on(t.userId, t.createdAt), index("notifications_push").on(t.pushAt).where(sql`${t.pushAt} is not null`)]);
 
 export const settings = pgTable("settings", {
   key: text("key").primaryKey(),

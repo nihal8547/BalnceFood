@@ -7,6 +7,11 @@ import { generalSchema, getSetting, marketSchema, pricingSchema, saveSetting } f
 import * as admin from "../services/admin";
 import * as auth from "../services/auth";
 import * as files from "../services/files";
+import * as push from "../services/push";
+import { isQuiet } from "../services/clock";
+import { limitOrThrow } from "../lib/rateLimit";
+import { toE164 } from "../lib/phone";
+import { hourMinute } from "../lib/time";
 import { testPayments } from "../services/payments";
 import { adminOf, idOf, line, parse } from "./helpers";
 
@@ -121,6 +126,33 @@ export async function adminRoutes(app: FastifyInstance) {
   });
   app.post("/settings/otp/test", async (req) => admin.testOtp(await adminOf(req, "super"), parse(z.object({ phone: z.string().min(6).max(24) }), req.body).phone, req.lang));
   app.get("/settings/otp/log", async (req) => (await adminOf(req, "super"), admin.otpLog(req.lang)));
+  app.get("/settings/push", async (req) => (await adminOf(req, "super"), push.pushSettings()));
+  app.put("/settings/push", async (req) => {
+    const a = await adminOf(req, "super");
+    const code = z.string().trim().regex(/^[A-Z0-9]{10}$|^$/);
+    const b = parse(z.object({ enabled: z.boolean(), fcmJson: z.string().trim().max(10_000).optional(), apnsKey: z.string().trim().max(5_000).optional(), apnsKeyId: code, apnsTeamId: code, apnsBundleId: z.string().trim().regex(/^[\w.-]{3,155}$/), apnsSandbox: z.boolean() }), req.body);
+    await push.savePush(b);
+    await admin.audit(a, "settings.push", "", [b.fcmJson && "Firebase key changed", b.apnsKey && "Apple key changed"].filter(Boolean).join(", "));
+    return push.pushSettings();
+  });
+  app.get("/settings/push/stats", async (req) => (await adminOf(req, "super"), push.pushStats()));
+  app.post("/settings/push/test", async (req) => {
+    const a = await adminOf(req, "super");
+    await limitOrThrow(`pushtest:${a.id}`, { limit: 30, windowSec: 3600 });
+    const phone = toE164(parse(z.object({ phone: z.string().min(6).max(24) }), req.body).phone, await getSetting("market"));
+    const g = await getSetting("general");
+    const r = await push.testPush(phone, req.lang === "ar" ? { title: g.appNameAr, body: "وصلت رسالة التجربة. الإشعارات تعمل." } : { title: g.appNameEn, body: "The test arrived. Notifications work." });
+    await admin.audit(a, "push.test", phone, r.map((x) => `${x.platform}: ${x.ok ? "sent" : x.detail}`).join(", ").slice(0, 300));
+    return r;
+  });
+  app.post("/push/send", async (req) => {
+    const a = await adminOf(req, "super");
+    const b = parse(z.object({ titleEn: line(3, 60), titleAr: line(3, 60), bodyEn: line(3, 160), bodyAr: line(3, 160) }), req.body);
+    await limitOrThrow("broadcast", { limit: 5, windowSec: 86_400 });
+    const people = await push.broadcast(b, isQuiet(hourMinute(new Date(), (await getSetting("market")).timezone)));
+    await admin.audit(a, "push.send", b.titleEn, `${people} people`);
+    return { people };
+  });
   const area = z.object({ nameEn: line(2, 60), nameAr: line(2, 60), cityEn: line(2, 60), cityAr: line(2, 60), lat: z.number().min(-90).max(90), lng: z.number().min(-180).max(180), active: z.boolean() });
   app.get("/areas", async (req) => (await adminOf(req, "super"), admin.allAreas()));
   app.post("/areas", async (req) => (await admin.saveArea(await adminOf(req, "super"), null, parse(area, req.body)), ok));

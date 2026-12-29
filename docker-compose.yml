@@ -1,0 +1,19 @@
+# For development: only the database and Redis, reachable from this computer alone.
+#   docker compose up -d
+# The whole system for a real server is in deploy/docker-compose.yml.
+name: daraj-dev
+services:
+  db:
+    image: postgres:17-alpine
+    environment: { POSTGRES_USER: daraj, POSTGRES_PASSWORD: daraj, POSTGRES_DB: daraj }
+    ports: ["127.0.0.1:5432:5432"]
+    volumes:
+      - db:/var/lib/postgresql/data
+      # A second, empty database that the tests wipe on every run.
+      - ./deploy/dev-init.sql:/docker-entrypoint-initdb.d/test.sql:ro
+    healthcheck: { test: ["CMD-SHELL", "pg_isready -U daraj"], interval: 5s, timeout: 3s, retries: 20 }
+  redis:
+    image: redis:8-alpine
+    ports: ["127.0.0.1:6379:6379"]
+    healthcheck: { test: ["CMD", "redis-cli", "ping"], interval: 5s, timeout: 3s, retries: 20 }
+volumes: { db: {} }

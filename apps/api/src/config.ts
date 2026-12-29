@@ -28,6 +28,10 @@ const Env = z.object({
   BLOCK_MINUTES: z.coerce.number().default(15),
   /** The most WhatsApp codes an hour for everyone together, so an attack cannot run up the bill. */
   OTP_PER_HOUR: z.coerce.number().default(1000),
+  /** Where push messages go. Only changed by tests. */
+  FCM_URL: z.string().default("https://fcm.googleapis.com"),
+  GOOGLE_TOKEN_URL: z.string().default("https://oauth2.googleapis.com/token"),
+  APNS_URL: z.string().default(""),
 });
 
 const env = Env.parse(process.env);

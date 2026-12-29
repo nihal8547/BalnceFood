@@ -1,4 +1,4 @@
-import { ALLERGENS, CATEGORIES, FOOD_ICONS, type Allergen, type Category, type FoodIcon, type PricePreview, type ShopItem } from "@daraj/shared";
+import { ALLERGENS, CATEGORIES, FOOD_ICONS, type Allergen, type Category, type FoodIcon, type OfferTimes, type PricePreview, type ShopItem } from "@daraj/shared";
 import { useRouter } from "expo-router";
 import { useEffect, useRef, useState } from "react";
 import { Pressable, View } from "react-native";
@@ -19,6 +19,11 @@ export default function NewOffer() {
   const [f, setF] = useState({ title: "", contents: "", icon: "fatayer" as FoodIcon, category: "bakery" as Category, veg: true, allergens: [] as Allergen[], qty: 10, usual: "", madeAt: "14:00", eatBefore: "23:00", start: "19:00", pickupEnd: "21:30", first: 0, last: 0 });
   const set = (x: Partial<typeof f>) => { setTouched(true); setF((o) => ({ ...o, ...x })); };
   const fill = (i: ShopItem) => { setItem(i.id); setF((o) => ({ ...o, title: i.title, contents: i.contents, icon: i.icon, category: i.category, veg: i.veg, allergens: i.allergens, usual: String(i.usualPrice / 100), first: 0, last: 0 })); };
+  // The server suggests times that fit the hour it is now. The shop can change them.
+  const times = useData<OfferTimes>("/my-shop/times").data;
+  const ownTimes = useRef(false);
+  useEffect(() => { if (times && !ownTimes.current) setF((o) => ({ ...o, ...times })); }, [times]);
+  const setTime = (x: Partial<OfferTimes>) => { ownTimes.current = true; set(x); };
   const list = items.data;
   useEffect(() => { if (list?.[0] && !itemId && !touched) fill(list[0]); }, [list, itemId, touched]);
   const usual = Math.round(Number(f.usual) * 100) || 0;
@@ -58,7 +63,7 @@ export default function NewOffer() {
         <Row align="flex-end"><Col flex gap={6}><T s={14} w={600}>{t.howMany}</T><View style={{ minHeight: 52, justifyContent: "center" }}><Stepper bg="#FFFFFF" value={String(f.qty)} onMinus={() => set({ qty: Math.max(1, f.qty - 1) })} onPlus={() => set({ qty: Math.min(200, f.qty + 1) })} minusLabel={t.less} plusLabel={t.more} /></View></Col>
           <Field ltrText style={{ flex: 1 }} label={`${t.usualPrice} (${unit})`} value={f.usual} onChangeText={(v) => set({ usual: v.replace(/[^\d.]/g, ""), first: 0, last: 0 })} keyboardType="decimal-pad" maxLength={8} /></Row>
         <Col gap={8}><T s={14} w={600}>{t.type}</T><Chips><Chip label={t.veg} on={f.veg} onPress={() => set({ veg: true })} /><Chip label={t.meat} on={!f.veg} onPress={() => set({ veg: false })} /></Chips></Col>
-        <Row><TimeField label={t.madeAt} value={f.madeAt} onChange={(madeAt) => set({ madeAt })} /><TimeField label={t.eatBy} value={f.eatBefore} onChange={(eatBefore) => set({ eatBefore })} /></Row>
+        <Row><TimeField label={t.madeAt} value={f.madeAt} onChange={(madeAt) => setTime({ madeAt })} /><TimeField label={t.eatBy} value={f.eatBefore} onChange={(eatBefore) => setTime({ eatBefore })} /></Row>
         <Col gap={8}><T s={14} w={600}>{t.allergensT}</T><Chips>{ALLERGENS.map((a) => <Chip key={a} label={t.allergen[a]} on={f.allergens.includes(a)} onPress={() => set({ allergens: f.allergens.includes(a) ? f.allergens.filter((x) => x !== a) : [...f.allergens, a] })} />)}</Chips></Col>
       </Screen>
     );
@@ -78,7 +83,7 @@ export default function NewOffer() {
       <Card><Row><T w={600} s={16} flex>{t.minPrice}</T><Stepper big value={plainMoney(f.last)} onMinus={() => set({ last: Math.max(STEP, f.last - STEP) })} onPlus={() => set({ last: f.last + STEP })} minusLabel={t.lowerMin} plusLabel={t.raiseMin} /></Row></Card>
       {prev.err ? <T w={600} c={C.red}>{prev.err}</T> : null}
       <Card><T s={14} w={600} c={C.muted}>{t.steps(unit)}</T>{d ? <Steps steps={d.steps.map((s, i) => ({ ...s, state: i ? "next" : "now" }))} /> : <View style={{ height: 150 }} />}</Card>
-      <Row><TimeField label={t.starts} value={f.start} onChange={(start) => set({ start })} /><TimeField label={t.pickEnds} value={f.pickupEnd} onChange={(pickupEnd) => set({ pickupEnd })} /></Row>
+      <Row><TimeField label={t.starts} value={f.start} onChange={(start) => setTime({ start })} /><TimeField label={t.pickEnds} value={f.pickupEnd} onChange={(pickupEnd) => setTime({ pickupEnd })} /></Row>
       {d ? <Card tone="lilac" gap={2}><T s={14}>{t.perBox}</T><T s={22} w={700}>{t.range(money(d.netMin), money(d.netMax))}</T><T s={14} c={C.muted}>{t.afterCom(d.commissionPct)}</T></Card> : null}
     </Screen>
   );

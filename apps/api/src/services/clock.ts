@@ -10,7 +10,7 @@ import { ctx, offersChanged } from "./offers";
 import { releaseExpired } from "./orders";
 
 /** Quiet hours, 10 pm to 8 am. Reminders about food already paid for still go out. */
-const isQuiet = (hhmm: string) => hhmm >= "22:00" || hhmm < "08:00";
+export const isQuiet = (hhmm: string) => hhmm >= "22:00" || hhmm < "08:00";
 
 /** All timed work. Runs every 15 seconds on one server at a time, and is safe to run again. */
 export async function tick() {

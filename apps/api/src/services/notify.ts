@@ -5,7 +5,8 @@ import { getSetting } from "../lib/settings";
 import { clock, dayKey, money, shortDate, weekday } from "../lib/time";
 
 type Params = Record<string, string | number>;
-type Kind = "price" | "last_one" | "saved_offer" | "nearby_offer" | "offers_started" | "pickup_ending" | "rate" | "refunded" | "complaint_rejected" | "shop_status" | "shop_remind" | "shop_order";
+type Kind = "price" | "last_one" | "saved_offer" | "nearby_offer" | "offers_started" | "pickup_ending" | "rate" | "refunded" | "complaint_rejected" | "shop_status" | "shop_remind" | "shop_order" | "promo";
+export type PushText = { title: string; body: string; link: string; channel: "deals" | "orders" | "news"; ttlSec: number };
 
 const pick = (p: Params, key: string, lang: Lang) => String(p[`${key}${lang === "ar" ? "Ar" : "En"}`] ?? "");
 
@@ -26,8 +27,19 @@ const TEXT: Record<Kind, (p: Params, lang: Lang, m: Market) => [string, string]>
     return (l === "ar" ? ar : en)[s] ?? [s, ""];
   },
   shop_remind: (_p, l) => l === "ar" ? ["ماذا بقي لديك اليوم؟", "أضف عرضًا قبل الإغلاق."] : ["Anything left today?", "Post an offer before you close."],
+  promo: (p, l) => [pick(p, "title", l), pick(p, "body", l)],
   shop_order: (p, l) => l === "ar" ? [`طلب جديد: ${pick(p, "title", l)} × ${p.qty}`, `الرمز ${p.code}`] : [`New order: ${pick(p, "title", l)} × ${p.qty}`, `Code ${p.code}`],
 };
+
+/** How a notice is shown on the phone, and how long it is still worth delivering. */
+const HOW: Partial<Record<Kind, [PushText["channel"], number]>> = { price: ["deals", 1_800], last_one: ["deals", 900], saved_offer: ["deals", 3_600], nearby_offer: ["deals", 3_600], offers_started: ["deals", 3_600], pickup_ending: ["orders", 1_800], rate: ["news", 86_400], shop_remind: ["news", 7_200], promo: ["news", 21_600] };
+export function pushText(kind: string, params: Params, link: string | null, lang: Lang, m: Market): PushText | null {
+  const make = TEXT[kind as Kind];
+  if (!make) return null;
+  const [title, body] = make(params, lang, m);
+  const [channel, ttlSec] = HOW[kind as Kind] ?? ["orders", 86_400];
+  return { title, body, link: link ?? "/notifications", channel, ttlSec };
+}
 
 export const notify = (tx: Db | Tx, userIds: string[], kind: Kind, params: Params, link: string | null = null) =>
   userIds.length ? tx.insert(t.notifications).values(userIds.map((userId) => ({ userId, kind, params, link }))) : Promise.resolve();

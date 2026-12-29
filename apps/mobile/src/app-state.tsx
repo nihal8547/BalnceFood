@@ -4,6 +4,7 @@ import Constants from "expo-constants";
 import { getLocales } from "expo-localization";
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { api, ApiFail } from "./api";
+import { forgetPhone } from "./push";
 import { ar, en, type Dict } from "./i18n";
 import { store } from "./store";
 
@@ -48,7 +49,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
   }, []);
 
   useEffect(() => {
-    api.onSignedOut(() => setMe(null));
+    api.onSignedOut(() => { forgetPhone(); setMe(null); });
     (async () => {
       const [saved, server] = await Promise.all([store.get("lang"), store.get("server"), api.load()]);
       useLang(saved === "ar" || saved === "en" ? saved : getLocales()[0]?.languageCode === "ar" ? "ar" : "en");
@@ -65,7 +66,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     timer.current = setTimeout(() => setToast(null), 3_500);
   }, []);
 
-  const market = config?.market ?? MARKETS.SA!;
+  const market = config?.market ?? MARKETS.QA!;
   const value = useMemo<State>(() => {
     const num = (n: number) => { const [a = "0", b] = (Math.abs(n) / 100).toFixed(n % 100 ? 2 : 0).split("."); return `${n < 0 ? "−" : ""}${a.replace(/\B(?=(\d{3})+$)/g, ",")}${b ? `.${b}` : ""}`; };
     return {
@@ -82,6 +83,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       },
       async signOut() {
         await api.signOut();
+        forgetPhone();
         if (demo) { api.setDemo(null); setDemo(null); await api.load(); setConfig(null); void loadConfig(); }
         setMe(null);
       },

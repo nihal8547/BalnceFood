@@ -51,6 +51,9 @@ export const pricingSchema = z.object({
 
 export type OtpConfig = Omit<OtpSettings, "apiKeySet" | "apiKeyHint"> & { apiKeySealed: string | null; apiKeyHint: string };
 
+/** Keys are kept encrypted. The rest is safe to show in the admin panel. */
+export type PushConfig = { enabled: boolean; fcmProject: string; fcmEmail: string; fcmSealed: string | null; apnsKeyId: string; apnsTeamId: string; apnsBundleId: string; apnsSandbox: boolean; apnsSealed: string | null };
+
 const LEGAL_EN = {
   terms: "Shops list food that is safe to eat but left over near closing time. The price drops in steps until the last step.\n\nWhen you pay, the price is locked and the food is kept for you until the pickup time shown on your order. You collect it from the shop. There is no delivery.\n\nIf you do not arrive in time there is no refund. If the shop was closed, had nothing left, or gave you food that was not safe or not what you ordered, tell us in the app and we will refund you in full.\n\nCheck the allergens on each offer. Kitchens may handle other allergens too.",
   privacy: "We keep your phone number, the area you choose, and your orders, so that the app works. Shops see your first name and order, not your phone number.\n\nYour location is used only to show nearby shops. Card details go to the payment company and are never stored by us.\n\nYou can ask us to delete your account from the help page.",
@@ -62,7 +65,7 @@ const LEGAL_AR = {
 
 export const DEFAULTS = {
   general: { appNameEn: "Daraj", appNameAr: "درج", supportPhone: "", supportWhatsapp: "", maintenance: false, termsEn: LEGAL_EN.terms, termsAr: LEGAL_AR.terms, privacyEn: LEGAL_EN.privacy, privacyAr: LEGAL_AR.privacy } as GeneralSettings,
-  market: MARKETS.SA as Market,
+  market: MARKETS.QA as Market,
   pricing: { commissionPct: 15, platformFee: 200, stepMinutes: 30, stepCount: 4, holdMinutes: 5, lastBuyMinutes: 15 } as PricingSettings,
   otp: {
     enabled: false, testMode: false, baseUrl: "https://api.webia.qa", path: "/send-otp", method: "POST", auth: "bearer", authName: "Authorization",
@@ -71,6 +74,7 @@ export const DEFAULTS = {
     messageEn: "{{otp}} is your {{app}} code. It expires in 5 minutes. Do not share it.",
     messageAr: "{{otp}} هو رمز الدخول إلى {{app}}. ينتهي خلال 5 دقائق. لا تشاركه مع أحد.",
   } as OtpConfig,
+  push: { enabled: true, fcmProject: "", fcmEmail: "", fcmSealed: null, apnsKeyId: "", apnsTeamId: "", apnsBundleId: "com.balncefood.daraj", apnsSandbox: false, apnsSealed: null } as PushConfig,
 };
 type Settings = typeof DEFAULTS;
 export type SettingKey = keyof Settings;
