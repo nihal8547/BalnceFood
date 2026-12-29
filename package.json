@@ -1,0 +1,28 @@
+{
+  "name": "balncefood",
+  "private": true,
+  "version": "1.0.0",
+  "description": "Daraj: surplus food at falling prices. Mobile app (iOS + Android), admin panel and API in one codebase.",
+  "workspaces": [
+    "apps/*",
+    "packages/*"
+  ],
+  "engines": {
+    "node": ">=22.13"
+  },
+  "scripts": {
+    "dev:api": "npm run dev -w @daraj/api",
+    "dev:worker": "npm run worker -w @daraj/api",
+    "dev:admin": "npm run dev -w @daraj/admin",
+    "dev:mobile": "npm start -w @daraj/mobile",
+    "db:generate": "npm run db:generate -w @daraj/api",
+    "db:migrate": "npm run db:migrate -w @daraj/api",
+    "db:seed": "npm run db:seed -w @daraj/api",
+    "test": "npm test -w @daraj/api",
+    "typecheck": "npm run typecheck --workspaces --if-present"
+  },
+  "overrides": {
+    "react": "19.3.0",
+    "react-dom": "19.3.0"
+  }
+}

@@ -1,0 +1,14 @@
+node_modules/
+.env
+.env.local
+.next/
+dist/
+.expo/
+apps/mobile/android/
+apps/mobile/ios/
+*.apk
+*.aab
+*.keystore
+*.tsbuildinfo
+uploads/
+.DS_Store
